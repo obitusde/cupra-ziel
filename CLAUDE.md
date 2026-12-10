@@ -1,6 +1,6 @@
 # Cupra-Ziel — Projektstand für Claude
 
-**Stand 10.12.2026** · App (`index.html`) v0.5.2 · MacroDroid-Makro (`macrodroid/Cupra-v9.macro`) v9 · Apps Script (`apps-script/Code.js`) v0.6.0 · Action (`.github/workflows/apps-script.yml`) v1.0.1 · Service Worker (`sw.js`) v1.1.0
+**Stand 10.12.2026** · App (`index.html`) v0.5.2 · MacroDroid-Makro (`macrodroid/Cupra-v9.1.macro`) v9.1 · Apps Script (`apps-script/Code.js`) v0.6.0 · Action (`.github/workflows/apps-script.yml`) v1.0.1 · Service Worker (`sw.js`) v1.1.0
 
 ## 1. Nutzer und Arbeitsweise (unbedingt beachten)
 
@@ -82,7 +82,7 @@ Veröffentlichen = committen und auf `main` pushen. Die Action läuft bei Änder
 8. v6 (26.10.2026, Zündung an): Import ok, kam bis zum Detailblatt; Senden-Klick 2296 lag am unteren Knopfrand → v7: 2260. ✅ 26.10.2026: v7 sendet ans Auto. Offen: geht „PARKPOSITION NICHT VERFÜGBAR" per Text-Klick „OK" weg? (Hinweis kam beim Test nicht)
 9. 4.11.2026: v7 tippte einmal neben den Senden-Knopf (danach ok, Screenshot: Knopf y 2172–2296) → **v8** (umgesetzt, ungetestet): wartet bis „Fahrzeug senden" sichtbar, a) Text-Klick per Regex ohne Groß/klein, b) Bildschirminhalt lesen + Shizuku-`input tap` auf die Knopfmitte, Erfolg = Knopf weg; nie erkannt → wie v7 540,2260. Braucht Shizuku.
 10. 10.12.2026: Script v0.6.0 – „Beaulieu" (Link `https://maps.app.goo.gl/dNbKHAhSTPCHmaXX7`) ✅ 10.12.2026: liefert „Av. Bergières 19, 1004 Lausanne" (46.528120, 6.623605), keine Warnung, „Ans Auto senden" klappt (welche Makro-Version lief, nicht notiert).
-11. 10.12.2026: **Cupra v9** (umgesetzt, ungetestet): Bild nach jedem Schritt in `Download/cupra/<Lauf>/` + `log.txt`, Senden-Knopf per Pixelsuche (v8 traf „Service Partner"). Christof importiert, schaltet v7/v8 aus, schickt Bilder + Log.
+11. 10.12.2026: **Cupra v9** ✅ 2 Läufe ok (Beaulieu, Golden Mango); **v9.1** (umgesetzt, ungetestet: wartet auf Trefferliste, y in Meldung): Bild nach jedem Schritt in `Download/cupra/<Lauf>/` + `log.txt`, Senden-Knopf per Pixelsuche (v8 traf „Service Partner"). Christof importiert, schaltet v7/v8 aus, schickt Bilder + Log.
 7. v0.3.0/v0.4.0 (4.11.2026: Webhook war weg → v0.4.0 legt ihn ins Script): Schlüssel (Script-Eigenschaft `SCHLUESSEL`) und Webhook in den Einstellungen eintragen, „Ans Auto senden" aus der App, Favorit antippen; Ladeplanung v0.33.0 „Ans Auto senden".
 
 ## 7. MacroDroid (seit 19.10.2026)

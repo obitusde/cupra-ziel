@@ -1,6 +1,6 @@
 # MacroDroid-Makro „Cupra" – Ziel automatisch ans Auto senden
 
-Stand 10.12.2026 · Makro **v9** (`Cupra-v9.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
+Stand 10.12.2026 · Makro **v9.1** (`Cupra-v9.1.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
 
 Cupra-Ziel (und die Ladeplanung) rufen den Webhook `https://trigger.macrodroid.com/<Geräte-ID>/cupra?ziel=<Text>` auf.
 Das Makro macht dann das, was man sonst von Hand tut:
@@ -36,7 +36,7 @@ Das Makro macht dann das, was man sonst von Hand tut:
    ```
    adb shell pm grant com.arlosoft.macrodroid android.permission.WRITE_SECURE_SETTINGS
    ```
-3. `Cupra-v9.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
+3. `Cupra-v9.1.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
 4. Im Makro beim Auslöser „Webhook (URL)" die Adresse kopieren und in **Cupra-Ziel → Einstellungen → MacroDroid-Webhook** eintragen.
    Die Adresse enthält die Geräte-ID → **nie ins Repo, nicht teilen.**
 5. Test: Cupra-Ziel → Favorit antippen. Handy muss entsperrt sein, Bildschirm an, hochkant.
@@ -85,3 +85,10 @@ Das Makro macht dann das, was man sonst von Hand tut:
 - Knopfsuche (`screencap` roh, Shizuku): Spalte x=100 ab y=1400, weißer Streifen 80–180 px hoch, zusätzlich weiß bei x=980 → Mitte antippen. Nichts gefunden (10 Versuche): **nichts tippen**, myCupra bleibt offen, Benachrichtigung.
 - Danach: kein zweiter Tipp; Log meldet, ob der Knopf noch sichtbar ist. Benachrichtigung „Getippt bei y=…".
 - **Ungetestet auf dem Handy** (lokal nur mit künstlichen Bildern geprüft). Rückmeldung: Bilder + `log.txt` eines misslungenen Laufs.
+
+## v9.1 (10.12.2026): auf die Trefferliste warten
+
+- v9 klappte zweimal (Beaulieu, Golden Mango). Ursache des alten Fehlers vermutlich: der Treffer-Tipp (540,470) kam, bevor die Liste da war, und traf die Schaltfläche „Service Partner" der Karte (liegt genau dort).
+- v9.1 tippt den ersten Treffer erst, wenn im Bild die Liste steht (Punkte bei x=1000, y=500/540/580 neutral dunkel; Karte ist bläulich), bis 12 s. Sonst: nichts tippen, Bild `07-keine-liste`, Benachrichtigung, Knopfsuche entfällt (Marker `abbruch` im Laufordner).
+- Benachrichtigung zeigt wieder y (Fehler in v9: Wert wurde beim Nachprüfen überschrieben).
+- Gegen echte Handy-Bilder des Laufs vom 10.12. geprüft (Liste erkannt, Karte nicht, Knopf Mitte y≈2234, danach weg). Auf dem Handy ungetestet.
