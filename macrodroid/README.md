@@ -1,6 +1,6 @@
 # MacroDroid-Makro „Cupra" – Ziel automatisch ans Auto senden
 
-Stand 4.11.2026 · Makro **v8** (`Cupra-v8.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
+Stand 10.12.2026 · Makro **v9** (`Cupra-v9.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
 
 Cupra-Ziel (und die Ladeplanung) rufen den Webhook `https://trigger.macrodroid.com/<Geräte-ID>/cupra?ziel=<Text>` auf.
 Das Makro macht dann das, was man sonst von Hand tut:
@@ -36,7 +36,7 @@ Das Makro macht dann das, was man sonst von Hand tut:
    ```
    adb shell pm grant com.arlosoft.macrodroid android.permission.WRITE_SECURE_SETTINGS
    ```
-3. `Cupra-v8.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
+3. `Cupra-v9.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
 4. Im Makro beim Auslöser „Webhook (URL)" die Adresse kopieren und in **Cupra-Ziel → Einstellungen → MacroDroid-Webhook** eintragen.
    Die Adresse enthält die Geräte-ID → **nie ins Repo, nicht teilen.**
 5. Test: Cupra-Ziel → Favorit antippen. Handy muss entsperrt sein, Bildschirm an, hochkant.
@@ -77,3 +77,11 @@ Das Makro macht dann das, was man sonst von Hand tut:
   Ob gesendet wurde, zeigt die erneute Prüfung: Knopf weg = gesendet.
 - **Ungetestet:** ob MacroDroid den Knopftext in myCupra sieht (`Suche`/`OK` sieht es). Wenn nicht → v8 tippt wie v7 auf
   die feste Stelle und meldet „Knopf nicht erkannt". Neue globale Variablen: `cupra_knopf` (Ja/Nein), `cupra_seite` (Wörterbuch).
+
+## v9 (10.12.2026): Bild nach jedem Schritt + Knopf per Pixelsuche
+
+- Anlass: v8 erkannte den Knopftext nie und tippte per Rückfall (540,2260) auf „Service Partner"; die Läufe waren nie gleich.
+- Jeder Lauf legt `Download/cupra/<Tag-Uhrzeit>/` an: Bilder `00-start` … `07-treffer-getippt`, `08-blatt`, `09-vor-tipp`, `10-nach-tipp`, `11-ende` + `log.txt` (Ziel, Zeiten, gefundene Streifen). Ältere als 3 Tage werden gelöscht.
+- Knopfsuche (`screencap` roh, Shizuku): Spalte x=100 ab y=1400, weißer Streifen 80–180 px hoch, zusätzlich weiß bei x=980 → Mitte antippen. Nichts gefunden (10 Versuche): **nichts tippen**, myCupra bleibt offen, Benachrichtigung.
+- Danach: kein zweiter Tipp; Log meldet, ob der Knopf noch sichtbar ist. Benachrichtigung „Getippt bei y=…".
+- **Ungetestet auf dem Handy** (lokal nur mit künstlichen Bildern geprüft). Rückmeldung: Bilder + `log.txt` eines misslungenen Laufs.
