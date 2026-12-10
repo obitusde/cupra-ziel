@@ -1,6 +1,6 @@
 /**
  * Cupra-Ziel — Apps Script (Web-Dienst)
- * Version 0.5.1 (10.12.2026)
+ * Version 0.6.0 (10.12.2026)
  *
  * Nimmt einen geteilten Google-Maps-Link (oder Text mit Link) entgegen, löst ihn auf
  * und liefert Name, Koordinaten und eine Adresse, die in die Suche der myCupra-App passt.
@@ -38,15 +38,14 @@
  *   0.5.1  Orts-Seite liefert ohne Standort die Standard-Kartenmitte der USA (37.0625,-95.677068 → „Beaulieu,
  *          Coffeyville KS"): nur noch die exakte Ortsposition (!3d!4d) von der Seite, Standard-Mitte verworfen;
  *          Namenssuche mit Region ch UND Suchgebiet Schweiz (setBounds, stärker als die Region allein)
+ *   0.6.0  Standort aus der Orts-Kennung im Link (!1s0x478c2e263167c06d:0x…): der erste Teil ist eine S2-Zell-ID
+ *          (Ebene 30, Face 2 = nördlich von ca. 45°) und wird offline in Breite/Länge umgerechnet
+ *          (Beaulieu → 46.5281, 6.6236 = Lausanne; Namenssuche lieferte England, USA, Genf). Die Orts-Seite
+ *          wird nicht mehr abgefragt (lieferte ohne Standort die Mitte der USA)
  */
-const VERSION = '0.5.1';
+const VERSION = '0.6.0';
 const WEBHOOK_MUSTER = /^https:\/\/trigger\.macrodroid\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9_-]+$/;
 const ZIEL_MAX = 300;
-const SEITEN_KOPF = {
-  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
-  'Accept-Language': 'de-CH,de;q=0.9,en;q=0.5',
-  'Cookie': 'CONSENT=YES+cb; SOCS=CAESHAgBEhJnd3NfMjAyMzA4MTAtMF9SQzIaAmRlIAEaBgiAo_CmBg',
-};
 const FAV_SPALTEN = ['id', 'Name', 'Adresse', 'Lat', 'Lon', 'Reihenfolge', 'Angelegt'];
 
 /** Christofs Beispiel-Links vom 18.10.2026 (Hemer u. a.) für die Diagnose. */
@@ -127,13 +126,13 @@ function zielAusText_(text) {
     ergebnis.lon = info.lon;
     ergebnis.quelle = info.lat !== null ? 'Koordinaten im Link' : '';
 
-    // Ohne Koordinaten und ohne Adresse (Haltestelle, Stadtteil: /maps/place/<Name>/data=!1s0x…): zuerst die
-    // Orts-Seite selbst nach der Position fragen – genauer als eine Namenssuche über die ganze Welt
-    if (info.lat === null && !info.adresse && !info.suche && /\/maps\/place\//.test(aufgeloest)) {
-      const seite = koordinatenVonSeite_(aufgeloest);
-      if (seite) {
-        ergebnis.lat = seite.lat; ergebnis.lon = seite.lon;
-        ergebnis.quelle = 'Koordinaten von der Orts-Seite';
+    // Ohne Koordinaten und ohne Adresse (Haltestelle, Stadtteil: /maps/place/<Name>/data=!1s0x…:0x…): die Orts-Kennung
+    // enthält die Position (S2-Zelle) – genauer als jede Namenssuche über die ganze Welt
+    if (info.lat === null && !info.adresse && !info.suche) {
+      const kennung = koordinatenAusKennung_(aufgeloest);
+      if (kennung) {
+        ergebnis.lat = kennung.lat; ergebnis.lon = kennung.lon;
+        ergebnis.quelle = 'Standort-Kennung im Link';
       }
     }
 
@@ -244,30 +243,38 @@ function folgeWeiterleitungen_(url) {
 }
 
 /**
- * Position eines Ortes von seiner Google-Maps-Seite lesen (HTML). Gibt { lat, lon } oder null.
- * Fehler/kein Treffer → null (dann Namenssuche).
+ * Position aus der Orts-Kennung einer Maps-URL: „!1s0x478c2e263167c06d:0xd0fe…" (oder ftid=0x…). Der erste Teil ist die
+ * S2-Zell-ID des Ortes (Ebene 30 = Blatt, ca. 1 cm). Gibt { lat, lon } oder null (keine Kennung / kein Blatt / ungültig).
  */
-function koordinatenVonSeite_(url) {
-  let text = '';
-  try {
-    const antwort = UrlFetchApp.fetch(url, { headers: SEITEN_KOPF, followRedirects: true, muteHttpExceptions: true });
-    if (antwort.getResponseCode() >= 400) return null;
-    text = String(antwort.getContentText() || '');
-  } catch (fehler) { return null; }
-  return koordinatenAusSeite_(text);
+function koordinatenAusKennung_(url) {
+  const m = String(url).match(/(?:!1s|ftid=)(0x[0-9a-f]{1,16}):0x[0-9a-f]+/i);
+  if (!m) return null;
+  return s2ZelleZuPunkt_(m[1]);
 }
 
-/**
- * Position im HTML einer Orts-Seite suchen. NUR die exakte Ortsposition (!3d<lat>!4d<lon>): Kartenmitte (center=, @)
- * und interne Zahlenpaare sind bei Abfragen ohne Standort die Standard-Mitte der USA und kein Ort (9.12.2026).
- */
-function koordinatenAusSeite_(text) {
-  const m = String(text || '').match(/!3d(-?\d{1,2}\.\d{3,})!4d(-?\d{1,3}\.\d{3,})/);
-  if (!m) return null;
-  const lat = Number(m[1]), lon = Number(m[2]);
-  if (Math.abs(lat) > 90 || Math.abs(lon) > 180 || (lat === 0 && lon === 0)) return null;
-  if (Math.abs(lat - 37.0625) < 0.01 && Math.abs(lon + 95.677068) < 0.01) return null;   // Standard-Mitte USA
-  return { lat: lat, lon: lon };
+/** S2-Zell-ID (Hex) → Mittelpunkt { lat, lon }; nur Blattzellen (niedrigstes gesetztes Bit = Bit 0). */
+function s2ZelleZuPunkt_(hex) {
+  let id;
+  try { id = BigInt(hex); } catch (e) { return null; }
+  if ((id & 1n) === 0n) return null;
+  const flaeche = Number(id >> 61n);
+  if (flaeche > 5) return null;
+  const posZuIj = [[0, 1, 3, 2], [0, 2, 3, 1], [3, 2, 0, 1], [3, 1, 0, 2]];
+  const posZuAusrichtung = [1, 0, 0, 3];
+  let ausrichtung = flaeche & 1, i = 0, j = 0;
+  for (let ebene = 1; ebene <= 30; ebene++) {
+    const pos = Number((id >> BigInt(2 * (30 - ebene) + 1)) & 3n);
+    const ij = posZuIj[ausrichtung][pos];
+    i = i * 2 + (ij >> 1); j = j * 2 + (ij & 1);
+    ausrichtung ^= posZuAusrichtung[pos];
+  }
+  const nachUv = function (s) { return s >= 0.5 ? (4 * s * s - 1) / 3 : (1 - 4 * (1 - s) * (1 - s)) / 3; };
+  const u = nachUv((i + 0.5) / 1073741824), v = nachUv((j + 0.5) / 1073741824);
+  const xyz = [[1, u, v], [-u, 1, v], [-u, -v, 1], [-1, -v, -u], [v, -1, -u], [v, u, -1]][flaeche];
+  const lat = Math.atan2(xyz[2], Math.hypot(xyz[0], xyz[1])) * 180 / Math.PI;
+  const lon = Math.atan2(xyz[1], xyz[0]) * 180 / Math.PI;
+  if (!isFinite(lat) || !isFinite(lon)) return null;
+  return { lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6 };
 }
 
 /**

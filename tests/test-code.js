@@ -1,6 +1,6 @@
 // Tests für apps-script/Code.js ohne Google: UrlFetchApp und Maps werden nachgebaut.
 // Aufruf: node tests/test-code.js
-// Version 0.3.1 (10.12.2026) – Fälle für Suchtext, Plus Code, Fehler mit URL, Orts-Seite, Namenssuche mit Region
+// Version 0.4.0 (10.12.2026) – Fälle für Suchtext, Plus Code, Fehler mit URL, Orts-Seite, Namenssuche mit Region
 const fs = require('fs');
 const path = require('path');
 
@@ -41,7 +41,7 @@ const ContentService = { createTextOutput: t => ({ text: t, setMimeType() { retu
 const Logger = { log() {} };
 
 const gs = new Function('UrlFetchApp', 'Maps', 'ContentService', 'Logger',
-  quelle + '; return { werteMapsUrlAus_, linkAusText_, zielAusText_, varianten_, ohneLand_, folgeWeiterleitungen_, istPlusCode_, koordinatenAusSeite_, doGet, VERSION };')(
+  quelle + '; return { werteMapsUrlAus_, linkAusText_, zielAusText_, varianten_, ohneLand_, folgeWeiterleitungen_, istPlusCode_, koordinatenAusKennung_, s2ZelleZuPunkt_, doGet, VERSION };')(
   UrlFetchApp, Maps, ContentService, Logger);
 
 let fehler = 0;
@@ -106,38 +106,29 @@ const zn = gs.zielAusText_('https://maps.app.goo.gl/name');
 pruefe(zn.ok && zn.lat === 46.511 && zn.name === 'Bahnhof Morges', 'Nur Name → über Geocoder gesucht');
 pruefe(zn.nurName === true && regionen.join() === 'ch', 'Reiner Name: nurName=true, Region ch: ' + regionen.join());
 
-// --- 3c. v0.5.1: Orts-Seite nur mit exakter Position; Standard-Mitte USA verwerfen (Beaulieu, 10.12.2026) --------
+// --- 3c. v0.6.0: Position aus der Orts-Kennung (S2-Zelle) – Beaulieu Lausanne, 10.12.2026 ---------------------
 const beaulieu = 'https://www.google.com/maps/place/Beaulieu/data=!4m2!3m1!1s0x478c2e263167c06d:0xd0fe22f8fc59ecbd!18m1!1e1?utm_source=mstt_1&entry=gps';
+const kenn = gs.koordinatenAusKennung_(beaulieu);
+pruefe(kenn && Math.abs(kenn.lat - 46.5281) < 0.001 && Math.abs(kenn.lon - 6.6236) < 0.001, 'S2-Kennung → Lausanne Beaulieu: ' + JSON.stringify(kenn));
+pruefe(gs.koordinatenAusKennung_('https://x/maps?ftid=0x478c2e263167c06d:0xd0fe22f8fc59ecbd') !== null, 'ftid= wird erkannt');
+pruefe(gs.koordinatenAusKennung_('https://www.google.com/maps/place/Bahnhof+Morges/data=!4m2!3m1!1s0x0:0x1') === null, 'Kennung 0x0 → null');
+pruefe(gs.s2ZelleZuPunkt_('0x478c2e263167c060') === null && gs.s2ZelleZuPunkt_('0xe000000000000001') === null && gs.s2ZelleZuPunkt_('quatsch') === null, 'Keine Blattzelle / ungültig → null');
+
 weiterleitungen['https://maps.app.goo.gl/dNbKHAhSTPCHmaXX7'] = beaulieu;
 rueckAntwort = { status: 'OK', results: [{ types: ['street_address'], formatted_address: 'Av. de Beaulieu 9, 1004 Lausanne, Schweiz',
-  geometry: { location: { lat: 46.5277, lng: 6.6204 }, location_type: 'ROOFTOP' },
+  geometry: { location: { lat: 46.5282, lng: 6.6237 }, location_type: 'ROOFTOP' },
   address_components: [{ types: ['locality'], long_name: 'Lausanne' }, { types: ['country'], long_name: 'Schweiz' }] }] };
-vorAntwort = { status: 'OK', results: [{ geometry: { location: { lat: 46.5276, lng: 6.6205 } } }] };
-
-// a) Seite mit Standard-Mitte der USA (echter Fall): darf NICHT genommen werden → Namenssuche, Region ch + Suchgebiet
-seiten[beaulieu] = '<html><meta content="https://maps.google.com/maps/api/staticmap?center=37.0625%2C-95.677068&amp;zoom=4"> @37.0625,-95.677068,4z [null,null,37.0625,-95.677068]</html>';
+vorAntwort = { status: 'OK', results: [{ geometry: { location: { lat: 46.2044, lng: 6.1432 } } }] };   // Genf – darf nicht genommen werden
 regionen = []; bereiche = [];
 const zb = gs.zielAusText_('https://maps.app.goo.gl/dNbKHAhSTPCHmaXX7');
-pruefe(zb.ok && zb.lat === 46.5276 && zb.lon === 6.6205, 'Standard-Mitte USA verworfen, Lausanne: ' + zb.lat + ',' + zb.lon);
-pruefe(zb.nurName === true && /gesucht/.test(zb.quelle) && regionen.join() === 'ch' && bereiche.join() === '45.8,5.9,47.9,10.6', 'Namenssuche mit Region ch und Suchgebiet Schweiz');
+pruefe(zb.ok && Math.abs(zb.lat - 46.5281) < 0.001 && zb.quelle === 'Standort-Kennung im Link' && zb.nurName === false, 'Beaulieu: Position aus der Kennung, nicht Genf: ' + zb.lat + ',' + zb.lon);
+pruefe(regionen.length === 0 && /Lausanne/.test(zb.adresse) && zb.land === 'Schweiz', 'Keine Namenssuche, Adresse und Land aus Rückwärts-Suche');
 
-// b) Seite mit exakter Ortsposition → diese nehmen, keine Namenssuche
-seiten[beaulieu] = '<html>…!3d46.5276!4d6.6205…</html>';
+// Ohne Kennung → Namenssuche mit Region ch und Suchgebiet Schweiz
+weiterleitungen['https://maps.app.goo.gl/ohnekennung'] = 'https://www.google.com/maps/place/Beaulieu/data=!4m2';
 regionen = []; bereiche = [];
-const zb2 = gs.zielAusText_('https://maps.app.goo.gl/dNbKHAhSTPCHmaXX7');
-pruefe(zb2.ok && zb2.lat === 46.5276 && zb2.quelle === 'Koordinaten von der Orts-Seite' && zb2.nurName === false && regionen.length === 0, 'Exakte Position von der Orts-Seite');
-pruefe(zb2.land === 'Schweiz' && /Lausanne/.test(zb2.adresse), 'Adresse und Land aus Rückwärts-Suche');
-
-// c) Seite nicht erreichbar / ohne Position → Namenssuche
-delete seiten[beaulieu]; regionen = [];
-const zb3 = gs.zielAusText_('https://maps.app.goo.gl/dNbKHAhSTPCHmaXX7');
-pruefe(zb3.ok && zb3.nurName === true && regionen.join() === 'ch', 'Seite nicht lesbar → Namenssuche, nurName');
-
-// Seiten-Muster
-pruefe(JSON.stringify(gs.koordinatenAusSeite_('x !3d46.5276!4d6.6205 y @10.123456,20.654321,15z')) === '{"lat":46.5276,"lon":6.6205}', 'Seite: nur !3d/!4d zählt');
-pruefe(gs.koordinatenAusSeite_('@46.5276,6.6205,15z') === null && gs.koordinatenAusSeite_('[null,null,46.52761,6.62051] center=46.5%2C6.6') === null, 'Seite: Kartenmitte/Zahlenpaare ignoriert');
-pruefe(gs.koordinatenAusSeite_('!3d37.062500!4d-95.677068') === null, 'Seite: Standard-Mitte USA verworfen');
-pruefe(gs.koordinatenAusSeite_('kein Treffer') === null && gs.koordinatenAusSeite_('!3d95.12345!4d10.12345') === null && gs.koordinatenAusSeite_('') === null, 'Seite: ungültig/leer → null');
+const zb2 = gs.zielAusText_('https://maps.app.goo.gl/ohnekennung');
+pruefe(zb2.ok && zb2.nurName === true && regionen.join() === 'ch' && bereiche.join() === '45.8,5.9,47.9,10.6', 'Ohne Kennung: Namenssuche, Region ch, Suchgebiet Schweiz');
 
 // Plus Code und Adresse bekommen KEINE Schweiz-Vorliebe
 regionen = [];

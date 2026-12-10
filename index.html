@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   Cupra-Ziel — PWA
-  Version 0.5.1 (10.12.2026)
+  Version 0.5.2 (10.12.2026)
 
   Google Maps → Teilen → Cupra-Ziel. Die App schickt den geteilten Text an das Apps Script
   (Web-Dienst), bekommt Adresse und Koordinaten zurück und bietet „Ans Auto senden" (über MacroDroid)
@@ -38,6 +38,7 @@
            von der Orts-Seite außerhalb der Schweiz einen Hinweis mit dem Land
     0.5.1  Warnung sagt, was zu tun ist (Christof 10.12.2026): Position nicht sicher → in Google Maps einen anderen
            Punkt wählen (Geschäft/Haus in der Nähe oder lange auf die Karte tippen) und neu teilen
+    0.5.2  Hinweis „Position von der Orts-Seite" entfernt (Script v0.6.0 liest den Standort aus der Orts-Kennung)
 -->
 <html lang="de">
 <head>
@@ -45,7 +46,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cupra-Ziel</title>
 <meta name="theme-color" content="#161616">
-<link rel="manifest" href="manifest.json?v=0.5.1">
+<link rel="manifest" href="manifest.json?v=0.5.2">
 <link rel="icon" href="icon-192.png">
 <style>
   :root {
@@ -193,7 +194,7 @@
 
 <script>
 'use strict';
-const APP_VERSION = '0.5.1';
+const APP_VERSION = '0.5.2';
 const PAKET = 'com.cupra.mycupra';
 
 // myCupra nimmt cupra:/<route> an (DeepLinkManager, APK 2.15.0), z. B. cupra://map → Route /map.
@@ -393,8 +394,6 @@ function zeigeErgebnis(j, geteilteZeilen) {
     hinweise.push('Achtung: Die Position steht nicht im Link, der Ort wurde nur über den Namen gesucht und kann falsch sein (gefunden: ' +
       [j.ort, j.land].filter(Boolean).join(', ') + '). Stimmt das nicht: in Google Maps einen anderen Punkt wählen – ein Geschäft oder Haus in der Nähe, ' +
       'oder lange auf die Karte tippen und den Punkt teilen – und neu teilen.');
-  } else if (!ausTeilen && j.land && j.land !== 'Schweiz' && j.quelle && j.quelle.indexOf('Orts-Seite') >= 0) {
-    hinweise.push('Position von der Orts-Seite, nicht aus dem Link – Land: ' + j.land + '. Stimmt das nicht: in Google Maps einen anderen Punkt wählen und neu teilen.');
   }
   if (!ausTeilen && j.abstandM !== null && j.abstandM > 60) {
     hinweise.push('Diese Adresse liegt ca. ' + (j.abstandM >= 1000 ? (j.abstandM / 1000).toFixed(1) + ' km' : j.abstandM + ' m') +
