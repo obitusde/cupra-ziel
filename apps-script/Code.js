@@ -252,18 +252,25 @@ function koordinatenAusKennung_(url) {
   return s2ZelleZuPunkt_(m[1]);
 }
 
-/** S2-Zell-ID (Hex) → Mittelpunkt { lat, lon }; nur Blattzellen (niedrigstes gesetztes Bit = Bit 0). */
+/**
+ * S2-Zell-ID (Hex) → Mittelpunkt { lat, lon }; nur Blattzellen (niedrigstes gesetztes Bit = Bit 0).
+ * Ohne BigInt (Apps Script lehnt Literale wie 1n beim Hochladen ab): 64 Bit als zwei 32-Bit-Hälften.
+ */
 function s2ZelleZuPunkt_(hex) {
-  let id;
-  try { id = BigInt(hex); } catch (e) { return null; }
-  if ((id & 1n) === 0n) return null;
-  const flaeche = Number(id >> 61n);
+  const m = String(hex).match(/^0x([0-9a-f]{1,16})$/i);
+  if (!m) return null;
+  const voll = ('0000000000000000' + m[1]).slice(-16);
+  const hoch = parseInt(voll.slice(0, 8), 16), tief = parseInt(voll.slice(8), 16);
+  if ((tief & 1) === 0) return null;
+  const flaeche = hoch >>> 29;
   if (flaeche > 5) return null;
+  const bit = function (n) { return n >= 32 ? (hoch >>> (n - 32)) & 1 : (tief >>> n) & 1; };
   const posZuIj = [[0, 1, 3, 2], [0, 2, 3, 1], [3, 2, 0, 1], [3, 1, 0, 2]];
   const posZuAusrichtung = [1, 0, 0, 3];
   let ausrichtung = flaeche & 1, i = 0, j = 0;
   for (let ebene = 1; ebene <= 30; ebene++) {
-    const pos = Number((id >> BigInt(2 * (30 - ebene) + 1)) & 3n);
+    const schritt = 2 * (30 - ebene) + 1;
+    const pos = (bit(schritt + 1) << 1) | bit(schritt);
     const ij = posZuIj[ausrichtung][pos];
     i = i * 2 + (ij >> 1); j = j * 2 + (ij & 1);
     ausrichtung ^= posZuAusrichtung[pos];

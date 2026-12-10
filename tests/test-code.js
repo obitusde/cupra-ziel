@@ -47,6 +47,9 @@ const gs = new Function('UrlFetchApp', 'Maps', 'ContentService', 'Logger',
 let fehler = 0;
 const pruefe = (bedingung, text) => { if (!bedingung) { fehler++; console.log('FEHLER ' + text); } else { console.log('ok    ' + text); } };
 
+// --- 0. Apps Script lehnt BigInt-Literale (1n) beim Hochladen ab (clasp push: „ParseError: Unexpected token ILLEGAL", 10.12.2026)
+pruefe(!/\b\d+n\b/.test(quelle.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')) && !/BigInt\(/.test(quelle.replace(/\/\*[\s\S]*?\*\//g, '')), 'Code.js ohne BigInt');
+
 // --- 1. URL-Auswertung -------------------------------------------------------
 const ort = gs.werteMapsUrlAus_('https://www.google.com/maps/place/AMAG+Baden/@47.0393597,5.0221103,7z/data=!3m1!5s0x4790136ad4bbd9c9:0x24e369278b68a5ba!4m6!3m5!1s0x47901314810438b3:0x3238b97c1297aeac!8m2!3d47.4417298!4d8.2954185!16s%2Fg%2F11c59x9f0q?entry=tts');
 pruefe(ort.name === 'AMAG Baden' && ort.lat === 47.4417298 && ort.lon === 8.2954185, '!3d/!4d hat Vorrang vor @, Name erkannt');
