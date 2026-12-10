@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   Cupra-Ziel — PWA
-  Version 0.5.0 (10.12.2026)
+  Version 0.5.1 (10.12.2026)
 
   Google Maps → Teilen → Cupra-Ziel. Die App schickt den geteilten Text an das Apps Script
   (Web-Dienst), bekommt Adresse und Koordinaten zurück und bietet „Ans Auto senden" (über MacroDroid)
@@ -36,6 +36,8 @@
            Script v0.5.0 liest die Position von der Orts-Seite, sonst Namenssuche mit Vorliebe Schweiz. Die App
            zeigt „Ort nur über den Namen gesucht – bitte prüfen" mit Ort und Land (nurName), bzw. bei Position
            von der Orts-Seite außerhalb der Schweiz einen Hinweis mit dem Land
+    0.5.1  Warnung sagt, was zu tun ist (Christof 10.12.2026): Position nicht sicher → in Google Maps einen anderen
+           Punkt wählen (Geschäft/Haus in der Nähe oder lange auf die Karte tippen) und neu teilen
 -->
 <html lang="de">
 <head>
@@ -43,7 +45,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cupra-Ziel</title>
 <meta name="theme-color" content="#161616">
-<link rel="manifest" href="manifest.json?v=0.5.0">
+<link rel="manifest" href="manifest.json?v=0.5.1">
 <link rel="icon" href="icon-192.png">
 <style>
   :root {
@@ -191,7 +193,7 @@
 
 <script>
 'use strict';
-const APP_VERSION = '0.5.0';
+const APP_VERSION = '0.5.1';
 const PAKET = 'com.cupra.mycupra';
 
 // myCupra nimmt cupra:/<route> an (DeepLinkManager, APK 2.15.0), z. B. cupra://map → Route /map.
@@ -388,10 +390,11 @@ function zeigeErgebnis(j, geteilteZeilen) {
   const hinweise = [];
   if (!ausTeilen && j.nurName) {
     // Link ohne Position: das Script hat nur den Namen gesucht (kann ein falscher Ort mit gleichem Namen sein)
-    hinweise.push('Ort nur über den Namen gesucht (der Link enthält keine Position) – bitte prüfen: ' +
-      [j.ort, j.land].filter(Boolean).join(', ') + '. „Punkt in Google Maps prüfen" unten zeigt, wo das ist.');
+    hinweise.push('Achtung: Die Position steht nicht im Link, der Ort wurde nur über den Namen gesucht und kann falsch sein (gefunden: ' +
+      [j.ort, j.land].filter(Boolean).join(', ') + '). Stimmt das nicht: in Google Maps einen anderen Punkt wählen – ein Geschäft oder Haus in der Nähe, ' +
+      'oder lange auf die Karte tippen und den Punkt teilen – und neu teilen.');
   } else if (!ausTeilen && j.land && j.land !== 'Schweiz' && j.quelle && j.quelle.indexOf('Orts-Seite') >= 0) {
-    hinweise.push('Position von der Orts-Seite, nicht aus dem Link – Land: ' + j.land + '. Bitte kurz prüfen.');
+    hinweise.push('Position von der Orts-Seite, nicht aus dem Link – Land: ' + j.land + '. Stimmt das nicht: in Google Maps einen anderen Punkt wählen und neu teilen.');
   }
   if (!ausTeilen && j.abstandM !== null && j.abstandM > 60) {
     hinweise.push('Diese Adresse liegt ca. ' + (j.abstandM >= 1000 ? (j.abstandM / 1000).toFixed(1) + ' km' : j.abstandM + ' m') +
@@ -427,7 +430,7 @@ async function verarbeite(text) {
     if (e) merkeVerlauf(e);
   } catch (fehler) {
     if (zeilen.length) zeigeErgebnis({ name: 'Nur aus dem Teilen-Text', varianten: [], abstandM: null, lat: null }, zeilen);
-    status('Auflösen fehlgeschlagen: ' + esc(fehler.message), 'hinweis fehler');
+    status('Auflösen fehlgeschlagen: ' + esc(fehler.message) + '<br>Tipp: in Google Maps einen anderen Punkt wählen (Geschäft oder Haus in der Nähe, oder lange auf die Karte tippen) und neu teilen.', 'hinweis fehler');
   }
 }
 
