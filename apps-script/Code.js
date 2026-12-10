@@ -1,6 +1,6 @@
 /**
  * Cupra-Ziel — Apps Script (Web-Dienst)
- * Version 0.5.0 (10.12.2026)
+ * Version 0.5.1 (10.12.2026)
  *
  * Nimmt einen geteilten Google-Maps-Link (oder Text mit Link) entgegen, löst ihn auf
  * und liefert Name, Koordinaten und eine Adresse, die in die Suche der myCupra-App passt.
@@ -35,8 +35,11 @@
  *          „Beaulieu Lausanne" kam als England heraus): 1. Koordinaten von der Orts-Seite lesen
  *          (quelle „Koordinaten von der Orts-Seite"), 2. sonst Namenssuche mit Vorliebe Schweiz (Region ch),
  *          Antwort enthält nurName (true = nur über den Namen gesucht) und land
+ *   0.5.1  Orts-Seite liefert ohne Standort die Standard-Kartenmitte der USA (37.0625,-95.677068 → „Beaulieu,
+ *          Coffeyville KS"): nur noch die exakte Ortsposition (!3d!4d) von der Seite, Standard-Mitte verworfen;
+ *          Namenssuche mit Region ch UND Suchgebiet Schweiz (setBounds, stärker als die Region allein)
  */
-const VERSION = '0.5.0';
+const VERSION = '0.5.1';
 const WEBHOOK_MUSTER = /^https:\/\/trigger\.macrodroid\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9_-]+$/;
 const ZIEL_MAX = 300;
 const SEITEN_KOPF = {
@@ -254,22 +257,17 @@ function koordinatenVonSeite_(url) {
   return koordinatenAusSeite_(text);
 }
 
-/** Position im HTML einer Orts-Seite suchen (Reihenfolge = Verlässlichkeit). */
+/**
+ * Position im HTML einer Orts-Seite suchen. NUR die exakte Ortsposition (!3d<lat>!4d<lon>): Kartenmitte (center=, @)
+ * und interne Zahlenpaare sind bei Abfragen ohne Standort die Standard-Mitte der USA und kein Ort (9.12.2026).
+ */
 function koordinatenAusSeite_(text) {
-  const t = String(text || '');
-  const muster = [
-    /!3d(-?\d{1,2}\.\d{3,})!4d(-?\d{1,3}\.\d{3,})/,                       // exakter Ort
-    /[?&;]center=(-?\d{1,2}\.\d{3,})(?:%2C|%2c|,)(-?\d{1,3}\.\d{3,})/,       // Karten-Vorschau (og:image)
-    /\[null,null,(-?\d{1,2}\.\d{3,}),(-?\d{1,3}\.\d{3,})\]/,               // interne Daten
-    /@(-?\d{1,2}\.\d{3,}),(-?\d{1,3}\.\d{3,})/,                             // Kartenausschnitt
-  ];
-  for (let i = 0; i < muster.length; i++) {
-    const m = t.match(muster[i]);
-    if (!m) continue;
-    const lat = Number(m[1]), lon = Number(m[2]);
-    if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0)) return { lat: lat, lon: lon };
-  }
-  return null;
+  const m = String(text || '').match(/!3d(-?\d{1,2}\.\d{3,})!4d(-?\d{1,3}\.\d{3,})/);
+  if (!m) return null;
+  const lat = Number(m[1]), lon = Number(m[2]);
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180 || (lat === 0 && lon === 0)) return null;
+  if (Math.abs(lat - 37.0625) < 0.01 && Math.abs(lon + 95.677068) < 0.01) return null;   // Standard-Mitte USA
+  return { lat: lat, lon: lon };
 }
 
 /**
@@ -350,6 +348,8 @@ function rueckwaerts_(lat, lon) {
 function geokodiere_(adresse, region) {
   const geocoder = Maps.newGeocoder().setLanguage('de');
   if (region) geocoder.setRegion(region);
+  // Schweiz als Suchgebiet (Vorliebe, kein Verbot): „Beaulieu" → Lausanne statt England/USA
+  if (region === 'ch') geocoder.setBounds(45.8, 5.9, 47.9, 10.6);
   const antwort = geocoder.geocode(adresse);
   const erstes = antwort.status === 'OK' && antwort.results && antwort.results[0];
   if (!erstes) return null;
