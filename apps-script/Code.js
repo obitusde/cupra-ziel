@@ -1,6 +1,6 @@
 /**
  * Cupra-Ziel — Apps Script (Web-Dienst)
- * Version 0.4.0 (4.11.2026)
+ * Version 0.5.0 (10.12.2026)
  *
  * Nimmt einen geteilten Google-Maps-Link (oder Text mit Link) entgegen, löst ihn auf
  * und liefert Name, Koordinaten und eine Adresse, die in die Suche der myCupra-App passt.
@@ -31,10 +31,19 @@
  *          pruefen/liste/speichern/loeschen (Christof 19.10.2026: „b in google sheets")
  *   0.4.0  MacroDroid-Webhook in den Script Properties (Christof 4.11.2026: auf dem Handy ging die Adresse
  *          verloren): Aktionen webhookSetzen und senden; pruefen/liste melden, ob ein Webhook hinterlegt ist
+ *   0.5.0  Orte ohne Koordinaten im Link (Haltestellen/Stadtteile: /maps/place/Beaulieu/data=!1s0x…, 9.12.2026
+ *          „Beaulieu Lausanne" kam als England heraus): 1. Koordinaten von der Orts-Seite lesen
+ *          (quelle „Koordinaten von der Orts-Seite"), 2. sonst Namenssuche mit Vorliebe Schweiz (Region ch),
+ *          Antwort enthält nurName (true = nur über den Namen gesucht) und land
  */
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 const WEBHOOK_MUSTER = /^https:\/\/trigger\.macrodroid\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9_-]+$/;
 const ZIEL_MAX = 300;
+const SEITEN_KOPF = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+  'Accept-Language': 'de-CH,de;q=0.9,en;q=0.5',
+  'Cookie': 'CONSENT=YES+cb; SOCS=CAESHAgBEhJnd3NfMjAyMzA4MTAtMF9SQzIaAmRlIAEaBgiAo_CmBg',
+};
 const FAV_SPALTEN = ['id', 'Name', 'Adresse', 'Lat', 'Lon', 'Reihenfolge', 'Angelegt'];
 
 /** Christofs Beispiel-Links vom 18.10.2026 (Hemer u. a.) für die Diagnose. */
@@ -102,6 +111,8 @@ function zielAusText_(text) {
     abstandM: null,
     genauigkeit: '',
     quelle: '',
+    nurName: false,
+    land: '',
     varianten: [],
   };
   try {
@@ -113,14 +124,27 @@ function zielAusText_(text) {
     ergebnis.lon = info.lon;
     ergebnis.quelle = info.lat !== null ? 'Koordinaten im Link' : '';
 
+    // Ohne Koordinaten und ohne Adresse (Haltestelle, Stadtteil: /maps/place/<Name>/data=!1s0x…): zuerst die
+    // Orts-Seite selbst nach der Position fragen – genauer als eine Namenssuche über die ganze Welt
+    if (info.lat === null && !info.adresse && !info.suche && /\/maps\/place\//.test(aufgeloest)) {
+      const seite = koordinatenVonSeite_(aufgeloest);
+      if (seite) {
+        ergebnis.lat = seite.lat; ergebnis.lon = seite.lon;
+        ergebnis.quelle = 'Koordinaten von der Orts-Seite';
+      }
+    }
+
     // Ohne Koordinaten: Adresse, Suchtext (q=…) oder Name über den Geocoder suchen
-    if (info.lat === null) {
+    if (ergebnis.lat === null) {
       const suche = info.adresse || info.suche || info.name;
       if (suche) {
-        const vor = geokodiere_(suche);
+        // Reiner Name (kein Plus Code, keine Adresse) ist weltweit mehrdeutig → Schweiz bevorzugen
+        const nurName = !info.adresse && !istPlusCode_(suche);
+        const vor = geokodiere_(suche, nurName ? 'ch' : '');
         if (vor) {
           ergebnis.lat = vor.lat; ergebnis.lon = vor.lon;
           ergebnis.quelle = 'gesucht: ' + suche;
+          ergebnis.nurName = nurName;
         }
         // Eine echte Adresse behalten; Plus Codes kennt myCupra nicht → später Straßenadresse suchen
         if (info.adresse && !istPlusCode_(info.adresse)) ergebnis.adresse = info.adresse;
@@ -136,6 +160,7 @@ function zielAusText_(text) {
         ergebnis.abstandM = Math.round(haversineM_(ergebnis.lat, ergebnis.lon, rueck.lat, rueck.lon));
         ergebnis.genauigkeit = rueck.genauigkeit;
         ergebnis.ort = rueck.ort;
+        ergebnis.land = rueck.land;
       }
     }
   } catch (fehler) {
@@ -216,6 +241,38 @@ function folgeWeiterleitungen_(url) {
 }
 
 /**
+ * Position eines Ortes von seiner Google-Maps-Seite lesen (HTML). Gibt { lat, lon } oder null.
+ * Fehler/kein Treffer → null (dann Namenssuche).
+ */
+function koordinatenVonSeite_(url) {
+  let text = '';
+  try {
+    const antwort = UrlFetchApp.fetch(url, { headers: SEITEN_KOPF, followRedirects: true, muteHttpExceptions: true });
+    if (antwort.getResponseCode() >= 400) return null;
+    text = String(antwort.getContentText() || '');
+  } catch (fehler) { return null; }
+  return koordinatenAusSeite_(text);
+}
+
+/** Position im HTML einer Orts-Seite suchen (Reihenfolge = Verlässlichkeit). */
+function koordinatenAusSeite_(text) {
+  const t = String(text || '');
+  const muster = [
+    /!3d(-?\d{1,2}\.\d{3,})!4d(-?\d{1,3}\.\d{3,})/,                       // exakter Ort
+    /[?&;]center=(-?\d{1,2}\.\d{3,})(?:%2C|%2c|,)(-?\d{1,3}\.\d{3,})/,       // Karten-Vorschau (og:image)
+    /\[null,null,(-?\d{1,2}\.\d{3,}),(-?\d{1,3}\.\d{3,})\]/,               // interne Daten
+    /@(-?\d{1,2}\.\d{3,}),(-?\d{1,3}\.\d{3,})/,                             // Kartenausschnitt
+  ];
+  for (let i = 0; i < muster.length; i++) {
+    const m = t.match(muster[i]);
+    if (!m) continue;
+    const lat = Number(m[1]), lon = Number(m[2]);
+    if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0)) return { lat: lat, lon: lon };
+  }
+  return null;
+}
+
+/**
  * Liest Name und Koordinaten aus einer aufgelösten Maps-URL.
  * Vorrang: !3d<lat>!4d<lon> (exakter Ort), dann /maps/search/lat,lon, dann q=/query=, dann @lat,lon.
  * Ergebnis { name, lat, lon, adresse? }; lat/lon null, wenn nichts gefunden wurde.
@@ -285,14 +342,23 @@ function rueckwaerts_(lat, lon) {
     lon: bestes.geometry.location.lng,
     genauigkeit: bestes.geometry.location_type,
     ort: ortAus_(bestes),
+    land: landAus_(bestes),
   };
 }
 
-function geokodiere_(adresse) {
-  const antwort = Maps.newGeocoder().setLanguage('de').geocode(adresse);
+/** region: Länderkürzel (z. B. 'ch') als Vorliebe bei mehrdeutigen Namen, leer = weltweit. */
+function geokodiere_(adresse, region) {
+  const geocoder = Maps.newGeocoder().setLanguage('de');
+  if (region) geocoder.setRegion(region);
+  const antwort = geocoder.geocode(adresse);
   const erstes = antwort.status === 'OK' && antwort.results && antwort.results[0];
   if (!erstes) return null;
   return { lat: erstes.geometry.location.lat, lon: erstes.geometry.location.lng };
+}
+
+function landAus_(ergebnis) {
+  const teil = (ergebnis.address_components || []).find(function (c) { return c.types.indexOf('country') >= 0; });
+  return teil ? teil.long_name : '';
 }
 
 function ortAus_(ergebnis) {

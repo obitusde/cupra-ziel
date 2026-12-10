@@ -1,6 +1,6 @@
 // Tests für apps-script/Code.js ohne Google: UrlFetchApp und Maps werden nachgebaut.
 // Aufruf: node tests/test-code.js
-// Version 0.2.0 (19.10.2026) – Fälle für Suchtext, Plus Code, Fehler mit URL
+// Version 0.3.0 (10.12.2026) – Fälle für Suchtext, Plus Code, Fehler mit URL, Orts-Seite, Namenssuche mit Region
 const fs = require('fs');
 const path = require('path');
 
@@ -10,12 +10,18 @@ const quelle = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.j
 const weiterleitungen = {};          // url → Location
 let rueckAntwort = null;             // Antwort für reverseGeocode
 let vorAntwort = null;               // Antwort für geocode
+const seiten = {};                   // url → HTML einer Orts-Seite (sonst Fehler 404)
+const abrufe = [];
+let regionen = [];                   // setRegion-Aufrufe
 const UrlFetchApp = {
-  fetch(url) {
+  fetch(url, opt) {
+    abrufe.push({ url, opt });
     const ziel = weiterleitungen[url];
+    const html = seiten[url];
     return {
-      getResponseCode: () => (ziel ? 302 : 200),
+      getResponseCode: () => (ziel ? 302 : (html === undefined && /\/maps\/place\//.test(url) ? 404 : 200)),
       getAllHeaders: () => (ziel ? { Location: ziel } : {}),
+      getContentText: () => html || '',
     };
   },
 };
@@ -23,6 +29,7 @@ const Maps = {
   newGeocoder() {
     return {
       setLanguage() { return this; },
+      setRegion(r) { regionen.push(r); return this; },
       reverseGeocode() { return rueckAntwort; },
       geocode() { return vorAntwort; },
     };
@@ -32,7 +39,7 @@ const ContentService = { createTextOutput: t => ({ text: t, setMimeType() { retu
 const Logger = { log() {} };
 
 const gs = new Function('UrlFetchApp', 'Maps', 'ContentService', 'Logger',
-  quelle + '; return { werteMapsUrlAus_, linkAusText_, zielAusText_, varianten_, ohneLand_, folgeWeiterleitungen_, istPlusCode_, doGet, VERSION };')(
+  quelle + '; return { werteMapsUrlAus_, linkAusText_, zielAusText_, varianten_, ohneLand_, folgeWeiterleitungen_, istPlusCode_, koordinatenAusSeite_, doGet, VERSION };')(
   UrlFetchApp, Maps, ContentService, Logger);
 
 let fehler = 0;
@@ -92,8 +99,44 @@ pruefe(!zp.varianten.some(v => /\+/.test(v.text)), 'Kein Plus Code unter den Var
 
 weiterleitungen['https://maps.app.goo.gl/name'] = 'https://www.google.com/maps/place/Bahnhof+Morges/data=!4m2!3m1!1s0x0:0x1';
 vorAntwort = { status: 'OK', results: [{ geometry: { location: { lat: 46.5110, lng: 6.4980 } } }] };
+regionen = [];
 const zn = gs.zielAusText_('https://maps.app.goo.gl/name');
 pruefe(zn.ok && zn.lat === 46.511 && zn.name === 'Bahnhof Morges', 'Nur Name → über Geocoder gesucht');
+pruefe(zn.nurName === true && regionen.join() === 'ch', 'Reiner Name: nurName=true, Region ch: ' + regionen.join());
+
+// --- 3c. v0.5.0: Orts-Seite statt Namenssuche (Beaulieu Lausanne, 9.12.2026) ----------
+const beaulieu = 'https://www.google.com/maps/place/Beaulieu/data=!4m2!3m1!1s0x478c2e263167c06d:0xd0fe22f8fc59ecbd!18m1!1e1?utm_source=mstt_1&entry=gps';
+weiterleitungen['https://maps.app.goo.gl/dNbKHAhSTPCHmaXX7'] = beaulieu;
+seiten[beaulieu] = '<html><meta content="https://maps.google.com/maps/api/staticmap?center=46.5276%2C6.6205&amp;zoom=15" property="og:image"></html>';
+rueckAntwort = { status: 'OK', results: [{ types: ['street_address'], formatted_address: 'Av. de Beaulieu 9, 1004 Lausanne, Schweiz',
+  geometry: { location: { lat: 46.5277, lng: 6.6204 }, location_type: 'ROOFTOP' },
+  address_components: [{ types: ['locality'], long_name: 'Lausanne' }, { types: ['country'], long_name: 'Schweiz' }] }] };
+vorAntwort = { status: 'OK', results: [{ geometry: { location: { lat: 50.8156, lng: -1.4532 } } }] };   // England – darf nicht genommen werden
+regionen = [];
+const zb = gs.zielAusText_('https://maps.app.goo.gl/dNbKHAhSTPCHmaXX7');
+pruefe(zb.ok && zb.lat === 46.5276 && zb.lon === 6.6205, 'Orts-Seite liefert Position (nicht England): ' + zb.lat + ',' + zb.lon);
+pruefe(zb.quelle === 'Koordinaten von der Orts-Seite' && zb.nurName === false && regionen.length === 0, 'quelle gesetzt, keine Namenssuche');
+pruefe(zb.land === 'Schweiz' && /Lausanne/.test(zb.adresse), 'Adresse und Land aus Rückwärts-Suche');
+
+// Orts-Seite ohne Position / nicht erreichbar → Namenssuche mit Vorliebe Schweiz
+delete seiten[beaulieu]; vorAntwort = { status: 'OK', results: [{ geometry: { location: { lat: 46.5276, lng: 6.6205 } } }] };
+regionen = [];
+const zb2 = gs.zielAusText_('https://maps.app.goo.gl/dNbKHAhSTPCHmaXX7');
+pruefe(zb2.ok && zb2.nurName === true && regionen.join() === 'ch' && /gesucht/.test(zb2.quelle), 'Seite nicht lesbar → Namenssuche, Region ch, nurName');
+seiten[beaulieu] = '<html>keine Position</html>';
+const zb3 = gs.zielAusText_('https://maps.app.goo.gl/dNbKHAhSTPCHmaXX7');
+pruefe(zb3.ok && zb3.nurName === true, 'Seite ohne Position → Namenssuche');
+
+// Seiten-Muster
+pruefe(JSON.stringify(gs.koordinatenAusSeite_('x !3d46.5276!4d6.6205 y @10.123456,20.654321,15z')) === '{"lat":46.5276,"lon":6.6205}', 'Seite: !3d/!4d vor @');
+pruefe(JSON.stringify(gs.koordinatenAusSeite_('[null,null,46.52761,6.62051]')) === '{"lat":46.52761,"lon":6.62051}', 'Seite: [null,null,lat,lon]');
+pruefe(gs.koordinatenAusSeite_('kein Treffer') === null && gs.koordinatenAusSeite_('@95.12345,10.12345') === null && gs.koordinatenAusSeite_('') === null, 'Seite: ungültig/leer → null');
+
+// Plus Code und Adresse bekommen KEINE Schweiz-Vorliebe
+regionen = [];
+vorAntwort = { status: 'OK', results: [{ geometry: { location: { lat: 51.386212, lng: 7.778578 } } }] };
+gs.zielAusText_('https://maps.app.goo.gl/plus');
+pruefe(regionen.length === 0, 'Plus Code ohne Region');
 
 weiterleitungen['https://maps.app.goo.gl/leer'] = 'https://www.google.com/maps/data=!4m2';
 vorAntwort = { status: 'ZERO_RESULTS', results: [] };
