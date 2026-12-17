@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Baut macrodroid/Cupra-v10.macro: Huelle (Aktionen, Trigger) aus Cupra-v9.1.macro,
+Shell-Skripte aus macrodroid/cupra-skripte/ (kopf.sh + <n>-name.sh).
+Aufruf: python3 macrodroid/cupra-bauen.py   (im Repo-Hauptverzeichnis)"""
+import json, copy, random, os
+D = os.path.dirname(os.path.abspath(__file__))
+S = os.path.join(D, 'cupra-skripte')
+NAME, DATEI = 'Cupra v10', 'Cupra-v10.macro'
+KATEGORIE = 'Auto & Vehicles'
+sig = lambda: random.randint(-2**62, 2**62)
+d = json.load(open(os.path.join(D, 'Cupra-v9.1.macro')))
+m = d['macro']; A = m['m_actionList']
+kopf = open(os.path.join(S, 'kopf.sh')).read()
+vorlage = [a for a in A if a['m_classType'] == 'ShellScriptAction'][0]
+def shell(nr, kommentar, timeout):
+    a = copy.deepcopy(vorlage)
+    a.update(m_script=kopf + open(os.path.join(S, nr)).read(), m_comment=kommentar,
+             timeoutSeconds=timeout, m_SIGUID=sig())
+    return a
+ok = [a for a in A if a['m_classType'] == 'UIInteractionAction'][0]    # Text "OK"
+suche = [a for a in A if a['m_classType'] == 'UIInteractionAction'][1]  # Text "Suche"
+assert ok['uiInteractionConfiguration']['textContent'] == 'OK' and suche['uiInteractionConfiguration']['textContent'] == 'Suche'
+clip, intent = A[1], A[2]
+m['m_actionList'] = [
+    shell('1-start.sh', 'Neuer Lauf, Protokoll der letzten 3 Laeufe', 20),
+    clip, intent,
+    shell('2-karte.sh', 'Warten bis die myCupra-Karte im Bild steht', 25),
+    ok, suche,
+    shell('3-suche.sh', 'Warten auf Tastatur und Zwischenablage-Chip, Chip tippen', 30),
+    shell('4-treffer.sh', 'Warten auf Trefferliste, ersten Treffer tippen', 30),
+    shell('5-senden.sh', 'Senden-Knopf suchen, tippen, auf Bestaetigung warten, Startbildschirm, myCupra beenden', 50),
+]
+m['m_name'] = NAME; m['m_GUID'] = sig(); m['m_category'] = KATEGORIE
+m['m_description'] = (
+ "Ablauf: Der Webhook 'cupra' liefert das Ziel. Das Makro oeffnet myCupra, fuegt das Ziel aus der Zwischenablage ins Suchfeld ein, "
+ "tippt den ersten Treffer und dann 'AN DAS FAHRZEUG SENDEN'. Nach jedem Schritt wartet es genau so lange, bis die App im Bild bereit ist "
+ "(nicht laenger als noetig, nicht frueher als die App). Am Ende sieht es den gruenen Haken 'Sonderziel wurde zum Fahrzeug gesendet', "
+ "geht zum Startbildschirm, beendet myCupra und meldet per Benachrichtigung 'Ziel ans Auto gesendet'. "
+ "Du musst nur: Handy entsperrt und hochkant, Shizuku laeuft. "
+ "Klappt ein Schritt nicht (Zeit um), tippt es nichts weiter, laesst myCupra offen und meldet es per Benachrichtigung; dann den Ort selbst waehlen und senden. "
+ "Protokoll der letzten 3 Laeufe: Download/cupra/log.txt. Bei einem Fehler wird ein Bild Download/cupra/fehler-<Tag>-<Zeit>.png gespeichert (die letzten 3). "
+ "v10 (17.12.2026): keine festen Pausen mehr, Bildpruefung vor jedem Schritt, keine Dauer-Bildschirmfotos, Kategorie Auto & Vehicles. "
+ "v9.1: wartet auf die Trefferliste. v9: Knopf per Pixelsuche.")
+for g in d['globalVariables']:
+    if g['m_name'] == 'ziel': g['m_stringValue'] = ''
+json.dump(d, open(os.path.join(D, DATEI), 'w'), ensure_ascii=False)
+print(DATEI, [a['m_classType'][:5] for a in m['m_actionList']])

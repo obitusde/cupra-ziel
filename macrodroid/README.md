@@ -1,6 +1,6 @@
 # MacroDroid-Makro „Cupra" – Ziel automatisch ans Auto senden
 
-Stand 10.12.2026 · Makro **v9.1** (`Cupra-v9.1.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
+Stand 17.12.2026 · Makro **v10** (`Cupra-v10.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
 
 Cupra-Ziel (und die Ladeplanung) rufen den Webhook `https://trigger.macrodroid.com/<Geräte-ID>/cupra?ziel=<Text>` auf.
 Das Makro macht dann das, was man sonst von Hand tut:
@@ -36,7 +36,7 @@ Das Makro macht dann das, was man sonst von Hand tut:
    ```
    adb shell pm grant com.arlosoft.macrodroid android.permission.WRITE_SECURE_SETTINGS
    ```
-3. `Cupra-v9.1.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
+3. `Cupra-v10.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
 4. Im Makro beim Auslöser „Webhook (URL)" die Adresse kopieren und in **Cupra-Ziel → Einstellungen → MacroDroid-Webhook** eintragen.
    Die Adresse enthält die Geräte-ID → **nie ins Repo, nicht teilen.**
 5. Test: Cupra-Ziel → Favorit antippen. Handy muss entsperrt sein, Bildschirm an, hochkant.
@@ -92,3 +92,13 @@ Das Makro macht dann das, was man sonst von Hand tut:
 - v9.1 tippt den ersten Treffer erst, wenn im Bild die Liste steht (Punkte bei x=1000, y=500/540/580 neutral dunkel; Karte ist bläulich), bis 12 s. Sonst: nichts tippen, Bild `07-keine-liste`, Benachrichtigung, Knopfsuche entfällt (Marker `abbruch` im Laufordner).
 - Benachrichtigung zeigt wieder y (Fehler in v9: Wert wurde beim Nachprüfen überschrieben).
 - Gegen echte Handy-Bilder des Laufs vom 10.12. geprüft (Liste erkannt, Karte nicht, Knopf Mitte y≈2234, danach weg). Auf dem Handy ungetestet.
+
+## v10 (17.12.2026): ohne feste Pausen, kleines Protokoll, ein Fehlerbild
+
+- v9/v9.1 liefen auf dem Pixel mehrfach ok (Christof 10.12.). Wunsch: Bilder raus, Protokoll der letzten 3 Läufe, schnell *und* robust = nur so lange warten wie nötig, nie schneller als die App.
+- **Bildprüfung statt Pausen** (`screencap` roh im Speicher, nichts wird gespeichert): Karte da → [Text „OK", „Suche"] → Tastatur + Zwischenablage-Chip da (sonst Tipp ins Suchfeld 540,246) → Chip tippen → Trefferliste da → ersten Treffer tippen → Senden-Knopf da und **stabil** (2× gleiche Stelle) → tippen → **grüner Haken „Sonderziel … gesendet"** abwarten → Startbildschirm, myCupra beenden. Höchstzeiten: Karte 12 s, Tastatur 3+5 s, Chip 5 s, Liste 12 s, Knopf 15 s, Haken 10 s.
+- Farben/Punkte stammen aus echten Läufen (Pixel 8, dunkler Modus, myCupra 2.15): Karte (36,47,62), Tastatur (51,43,31), Liste (21,22,23). Ändert sich Aussehen/Modus/myCupra → `kopf.sh` anpassen.
+- **Fehler:** Zeit um → nichts weiter tippen, myCupra offen lassen, Benachrichtigung, ein Bild `Download/cupra/fehler-<Tag>-<Zeit>.png` (die letzten 3), Marker `abbruch` (Folgeschritte machen nichts). Kein Haken nach dem Senden: „Gesendet? … bitte in myCupra prüfen", myCupra bleibt offen.
+- **Protokoll:** `Download/cupra/log.txt` = die letzten 3 Läufe (neuester oben), je Zeile Uhrzeit + „X da nach N ms", Tipp-Positionen, Gesamtdauer. Rohdaten `protokoll/lauf.0..2`.
+- Quellen: `macrodroid/cupra-skripte/*.sh`; bauen mit `python3 macrodroid/cupra-bauen.py` (nimmt die Hülle aus `Cupra-v9.1.macro`, setzt Kategorie „Auto & Vehicles").
+- Lokal gegen echte Handy-Bilder beider Läufe vom 10.12. geprüft (Normalfall, Karte nie da, Tastatur nur per Fallback-Tipp, keine Bestätigung). **Auf dem Handy ungetestet.**
