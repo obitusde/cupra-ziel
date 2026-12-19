@@ -1,6 +1,6 @@
 # MacroDroid-Makro „Cupra" – Ziel automatisch ans Auto senden
 
-Stand 17.12.2026 · Makro **v10** (`Cupra-v10.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
+Stand 19.12.2026 · Makro **v10.1** (`Cupra-v10.1.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
 
 Cupra-Ziel (und die Ladeplanung) rufen den Webhook `https://trigger.macrodroid.com/<Geräte-ID>/cupra?ziel=<Text>` auf.
 Das Makro macht dann das, was man sonst von Hand tut:
@@ -36,7 +36,7 @@ Das Makro macht dann das, was man sonst von Hand tut:
    ```
    adb shell pm grant com.arlosoft.macrodroid android.permission.WRITE_SECURE_SETTINGS
    ```
-3. `Cupra-v10.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
+3. `Cupra-v10.1.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
 4. Im Makro beim Auslöser „Webhook (URL)" die Adresse kopieren und in **Cupra-Ziel → Einstellungen → MacroDroid-Webhook** eintragen.
    Die Adresse enthält die Geräte-ID → **nie ins Repo, nicht teilen.**
 5. Test: Cupra-Ziel → Favorit antippen. Handy muss entsperrt sein, Bildschirm an, hochkant.
@@ -102,3 +102,10 @@ Das Makro macht dann das, was man sonst von Hand tut:
 - **Protokoll:** `Download/cupra/log.txt` = die letzten 3 Läufe (neuester oben), je Zeile Uhrzeit + „X da nach N ms", Tipp-Positionen, Gesamtdauer. Rohdaten `protokoll/lauf.0..2`.
 - Quellen: `macrodroid/cupra-skripte/*.sh`; bauen mit `python3 macrodroid/cupra-bauen.py` (nimmt die Hülle aus `Cupra-v9.1.macro`, setzt Kategorie „Auto & Vehicles").
 - Lokal gegen echte Handy-Bilder beider Läufe vom 10.12. geprüft (Normalfall, Karte nie da, Tastatur nur per Fallback-Tipp, keine Bestätigung). **Auf dem Handy ungetestet.**
+
+## v10.1 (19.12.2026): Hinweis „Parkposition nicht verfügbar" selbst quittieren
+
+- Fehler im ersten v10-Lauf (Zündung an, `fehler-19-151056.png`): der Hinweis „PARKPOSITION NICHT VERFÜGBAR" dunkelt die Karte ab → v10 wartete auf die Karte und brach nach 12 s ab. v7–v9 klickten den Text „OK" ohne Wartebedingung; v10 hatte das zwar noch, aber erst *nach* dem Warten.
+- `2-karte.sh`: Schleife bis 15 s – erkennt den weißen OK-Knopf (Punkte 200/1500, 540/1450, 900/1500) und tippt 540,1497 (bis 3×), danach „Karte da".
+- **Karte-da-Prüfung neu, unabhängig vom Kartenausschnitt** (mit Zündung an zeigt myCupra Europa statt Straßenkarte): Suchleiste neutral dunkel (540,246) + Knopf „Ebenen" Farbe (21,24,30) bei 948,660/700. Abgedunkelt (Hinweis) zählt nicht.
+- Lokal gegen das echte Fehlerbild geprüft (Hinweis erkannt, OK getippt, danach Karte erkannt; Hinweis bleibt → Fehler nach 15 s). Auf dem Handy ungetestet.

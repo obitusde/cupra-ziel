@@ -16,11 +16,14 @@ px() { o=$((HDR + ($2*W + $1)*4)); set -- $(od -An -tu1 -j $o -N 3 $R); P1=$1; P
 nah() { px $1 $2; a=$((P1-$3)); b=$((P2-$4)); c=$((P3-$5)); a=${a#-}; b=${b#-}; c=${c#-}
   [ $a -le $6 ] && [ $b -le $6 ] && [ $c -le $6 ]; }
 # Pruefungen (Pixel 8, 1080x2400, dunkler Modus, myCupra 2.15; Farben aus echten Laeufen)
-karte_da() { n=0; for p in "540 900" "300 1500" "200 1000" "900 1400" "500 700"; do nah $p 36 47 62 6 && n=$((n+1)); done; [ $n -ge 3 ]; }
-tastatur_da() { nah 60 1700 51 43 31 6 && nah 540 1700 31 25 16 8; }
-pille_da() { tastatur_da && nah 700 1553 51 43 31 6; }
 dunkel() { px $1 $2; mx=$P1; mn=$P1; for v in $P2 $P3; do [ $v -gt $mx ] && mx=$v; [ $v -lt $mn ] && mn=$v; done
   [ $mx -le 45 ] && [ $((mx-mn)) -le 8 ]; }
+# myCupra-Oberflaeche da (unabhaengig vom Kartenausschnitt): Suchleiste dunkel + Knopf "Ebenen" (21,24,30); abgedunkelt (Hinweis) = nein
+karte_da() { dunkel 540 246 && nah 948 660 21 24 30 6 && nah 948 700 21 24 30 6; }
+# Hinweis "PARKPOSITION NICHT VERFUEGBAR" (Zuendung an): weisser OK-Knopf
+hinweis_da() { weiss 200 1500 && weiss 540 1450 && weiss 900 1500; }
+tastatur_da() { nah 60 1700 51 43 31 6 && nah 540 1700 31 25 16 8; }
+pille_da() { tastatur_da && nah 700 1553 51 43 31 6; }
 liste_da() { dunkel 1000 500 && dunkel 1000 540 && dunkel 1000 580; }
 weiss() { px $1 $2; [ $P1 -ge 235 ] && [ $P2 -ge 235 ] && [ $P3 -ge 235 ]; }
 # Weissen Senden-Knopf suchen (Spalte x=100 ab y=1400, Streifen 80-180 px, auch weiss bei x=980): setzt KY = Mitte
