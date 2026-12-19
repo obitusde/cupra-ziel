@@ -1,10 +1,17 @@
 # Cupra v10 - gemeinsamer Kopf: Protokoll (letzte 3 Laeufe), Bildpruefung, Warten, Fehlerbild
 B=/sdcard/Download/cupra; R=/data/local/tmp/cupra.raw; L=$B/protokoll
 ms() { t=$(date +%s%N); case "$t" in ""|*[!0-9]*) t=$(date +%s)000;; *) t=${t%??????};; esac; echo $t; }
-log() { echo "$(date +%T) $*" >> $L/lauf.0; cat $L/lauf.0 $L/lauf.1 $L/lauf.2 > $B/log.txt 2>/dev/null; return 0; }
+log() { echo "$(date +%T) $*" >> $L/lauf.0; cat $L/lauf.0 $L/lauf.1 $L/lauf.2 $L/lauf.3 $L/lauf.4 > $B/log.txt 2>/dev/null; return 0; }
 melde() { cmd notification post -S bigtext -t "Cupra-Ziel" cupra "$1" </dev/null >/dev/null 2>&1; }
+# Zustand beim Fehler ins Protokoll: welche Pruefungen stimmen, Farben an den Pruefpunkten
+zustand() { roh || { log "Zustand: Bildabzug fehlgeschlagen (Datei leer oder Format unbekannt)"; return 0; }
+  z=""; for f in karte_da hinweis_da tastatur_da pille_da liste_da; do if $f; then z="$z ${f%_da}=ja"; else z="$z ${f%_da}=nein"; fi; done
+  if knopf; then z="$z knopf=y$KY"; else z="$z knopf=nein"; fi
+  log "Zustand:$z"
+  c=""; for p in "540 246 Suchleiste" "948 660 Ebenen" "540 1497 OK-Stelle" "60 1700 Tastatur" "700 1553 Chip" "1000 540 Liste" "100 2230 Knopf"; do set -- $p; px $1 $2; c="$c $3=$P1,$P2,$P3"; done
+  log "Farben (r,g,b):$c (Bild ${W}x${H}, Kopf $HDR)"; return 0; }
 # Fehler: Protokoll, EIN Bild (nur die letzten 3 bleiben), Marker fuer die Folgeschritte, Meldung, Ende
-fehler() { log "FEHLER: $1"; screencap -p $B/fehler-$(date +%d-%H%M%S).png </dev/null >/dev/null 2>&1
+fehler() { log "FEHLER: $1"; zustand; screencap -p $B/fehler-$(date +%d-%H%M%S).png </dev/null >/dev/null 2>&1
   ls -1t $B/fehler-*.png 2>/dev/null | tail -n +4 | while read f; do rm -f "$f"; done
   echo 1 > $B/abbruch; rm -f $R; melde "$1 (Bild: Download/cupra)"; exit 0; }
 # Bildschirm als Rohdaten lesen: setzt W H HDR (Kopf 16 oder 12 Byte)
@@ -26,28 +33,31 @@ tastatur_da() { nah 60 1700 51 43 31 6 && nah 540 1700 31 25 16 8; }
 pille_da() { tastatur_da && nah 700 1553 51 43 31 6; }
 liste_da() { dunkel 1000 500 && dunkel 1000 540 && dunkel 1000 580; }
 weiss() { px $1 $2; [ $P1 -ge 235 ] && [ $P2 -ge 235 ] && [ $P3 -ge 235 ]; }
-# Weissen Senden-Knopf suchen (Spalte x=100 ab y=1400, Streifen 80-180 px, auch weiss bei x=980): setzt KY = Mitte
-knopf() { KY=""; y=1400; lauf=0; start=0
-  while [ $y -lt $((H-4)) ]; do
+# Weissen Senden-Knopf suchen: Spalte x=100 ab y=1500 in Schritten von 12 px (ca. 75 Lesevorgaenge),
+# weisser Streifen 72-180 px hoch, in der Mitte auch weiss bei x=980: setzt KY = Mitte
+knopf() { KY=""; y=1500; lauf=0; start=0
+  while [ $y -lt $((H-12)) ]; do
     if weiss 100 $y; then [ $lauf -eq 0 ] && start=$y; lauf=$((lauf+1))
     else
-      if [ $lauf -ge 20 ]; then
-        ende=$((y-4)); mitte=$(( (start + ende) / 2 ))
-        if [ $lauf -le 45 ] && weiss 100 $mitte && weiss 980 $mitte; then KY=$mitte; return 0; fi
+      if [ $lauf -ge 6 ]; then
+        ende=$((y-12)); mitte=$(( (start + ende) / 2 ))
+        if [ $lauf -le 15 ] && weiss 100 $mitte && weiss 980 $mitte; then KY=$mitte; return 0; fi
       fi
       lauf=0
     fi
-    y=$((y+4))
+    y=$((y+12))
   done; return 1; }
-# Knopf muss zweimal an derselben Stelle stehen (Blatt faehrt sonst noch hoch)
-stabil() { knopf || return 1; a=$KY; sleep 0.25; roh && knopf || return 1; d=$((KY-a)); [ ${d#-} -le 3 ]; }
+# Knopf muss nach kurzer Pause noch an derselben Stelle stehen (Blatt faehrt sonst noch hoch): nur 4 Punkte pruefen
+stabil() { knopf || return 1; a=$KY; sleep 0.25; roh || return 1
+  weiss 100 $a && weiss 980 $a && weiss 100 $((a-40)) && weiss 100 $((a+40)); }
 # Gruener Haken der Bestaetigung "Das Sonderziel wurde zum Fahrzeug gesendet"
 gruen_da() { n=0; for y in 2212 2220 2232; do o=$((HDR + (y*W + 90)*4)); set -- $(od -An -v -tu1 -j $o -N 200 $R)
     while [ $# -ge 4 ]; do [ $2 -gt 150 ] && [ $1 -lt 120 ] && [ $3 -lt 120 ] && n=$((n+1)); shift 4; done; done; [ $n -ge 6 ]; }
 # warte <Pruefung> <max ms> <Name>: so kurz wie moeglich, so lange wie noetig; 0 = da, 1 = Zeit um
-warte() { t0=$(ms)
+warte() { t0=$(ms); n=0
   while :; do
-    if roh && $1; then log "$3 da nach $(( $(ms) - t0 )) ms"; return 0; fi
-    [ $(( $(ms) - t0 )) -ge $2 ] && { log "$3: nach $2 ms nicht da"; return 1; }
+    n=$((n+1))
+    if roh && $1; then log "$3 da nach $(( $(ms) - t0 )) ms ($n Pruefungen)"; return 0; fi
+    [ $(( $(ms) - t0 )) -ge $2 ] && { log "$3: nach $(( $(ms) - t0 )) ms nicht da ($n Pruefungen)"; return 1; }
     sleep 0.3
   done; }

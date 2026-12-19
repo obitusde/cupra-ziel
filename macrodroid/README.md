@@ -1,6 +1,6 @@
 # MacroDroid-Makro „Cupra" – Ziel automatisch ans Auto senden
 
-Stand 19.12.2026 · Makro **v10.1** (`Cupra-v10.1.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
+Stand 19.12.2026 · Makro **v10.2** (`Cupra-v10.2.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
 
 Cupra-Ziel (und die Ladeplanung) rufen den Webhook `https://trigger.macrodroid.com/<Geräte-ID>/cupra?ziel=<Text>` auf.
 Das Makro macht dann das, was man sonst von Hand tut:
@@ -36,7 +36,7 @@ Das Makro macht dann das, was man sonst von Hand tut:
    ```
    adb shell pm grant com.arlosoft.macrodroid android.permission.WRITE_SECURE_SETTINGS
    ```
-3. `Cupra-v10.1.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
+3. `Cupra-v10.2.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
 4. Im Makro beim Auslöser „Webhook (URL)" die Adresse kopieren und in **Cupra-Ziel → Einstellungen → MacroDroid-Webhook** eintragen.
    Die Adresse enthält die Geräte-ID → **nie ins Repo, nicht teilen.**
 5. Test: Cupra-Ziel → Favorit antippen. Handy muss entsperrt sein, Bildschirm an, hochkant.
@@ -109,3 +109,11 @@ Das Makro macht dann das, was man sonst von Hand tut:
 - `2-karte.sh`: Schleife bis 15 s – erkennt den weißen OK-Knopf (Punkte 200/1500, 540/1450, 900/1500) und tippt 540,1497 (bis 3×), danach „Karte da".
 - **Karte-da-Prüfung neu, unabhängig vom Kartenausschnitt** (mit Zündung an zeigt myCupra Europa statt Straßenkarte): Suchleiste neutral dunkel (540,246) + Knopf „Ebenen" Farbe (21,24,30) bei 948,660/700. Abgedunkelt (Hinweis) zählt nicht.
 - Lokal gegen das echte Fehlerbild geprüft (Hinweis erkannt, OK getippt, danach Karte erkannt; Hinweis bleibt → Fehler nach 15 s). Auf dem Handy ungetestet.
+
+## v10.2 (19.12.2026): schnellere Knopfsuche, ausführliches Protokoll
+
+- Protokoll vom ersten v10-Lauf (15:06, Zündung aus, ok, **37,2 s**): Karte 4,5 s (inkl. App-Start), Tastatur 1,0 s, Chip 0,5 s, Liste 1,1 s, **Senden-Knopf 24,8 s**, Haken 1,5 s. Das Makro wartete auf sich selbst: `knopf()` las ~250 Bildpunkte einzeln (je `od`-Aufruf), `stabil()` machte das zweimal.
+- Jetzt: Raster 12 px statt 4 (~75 Lesevorgänge, Streifen 72–180 px), `stabil()` prüft nur 4 Punkte. Erwartung ≈ 15 s pro Lauf (Schätzung, am Handy zu bestätigen: Zeile „Probe-Suchlauf Knopf dauert … ms").
+- **Mehr Protokoll** (`Download/cupra/log.txt`, jetzt 5 Läufe): Anzahl Prüfungen je Schritt, „Bildabzug dauert … ms", Probe-Suchlauf Knopf, Hinweis-Quittierungen; **bei jedem Fehler** zusätzlich „Zustand: karte/hinweis/tastatur/pille/liste/knopf = ja/nein" und die Farben (r,g,b) an allen Prüfpunkten – damit lässt sich ohne Bild sehen, was die Prüfung gesehen hat.
+- Die Dateien-App zeigt `.txt` in der Ansicht „Downloads" nicht; Christof hat die Datei trotzdem geschickt (über „Interner Speicher" bzw. Teilen).
+- Lokal gegen echte Handy-Bilder geprüft (Normalfall beider Läufe, Hinweis, Hinweis bleibt, Liste nie, Rotation). Auf dem Handy ungetestet.

@@ -5,7 +5,7 @@ Aufruf: python3 macrodroid/cupra-bauen.py   (im Repo-Hauptverzeichnis)"""
 import json, copy, random, os
 D = os.path.dirname(os.path.abspath(__file__))
 S = os.path.join(D, 'cupra-skripte')
-NAME, DATEI = 'Cupra v10.1', 'Cupra-v10.1.macro'
+NAME, DATEI = 'Cupra v10.2', 'Cupra-v10.2.macro'
 KATEGORIE = 'Auto & Vehicles'
 sig = lambda: random.randint(-2**62, 2**62)
 d = json.load(open(os.path.join(D, 'Cupra-v9.1.macro')))
@@ -22,7 +22,7 @@ suche = [a for a in A if a['m_classType'] == 'UIInteractionAction'][1]  # Text "
 assert ok['uiInteractionConfiguration']['textContent'] == 'OK' and suche['uiInteractionConfiguration']['textContent'] == 'Suche'
 clip, intent = A[1], A[2]
 m['m_actionList'] = [
-    shell('1-start.sh', 'Neuer Lauf, Protokoll der letzten 3 Laeufe', 20),
+    shell('1-start.sh', 'Neuer Lauf, Protokoll der letzten 5 Laeufe', 20),
     clip, intent,
     shell('2-karte.sh', 'Warten bis myCupra bereit ist, Hinweis Parkposition quittieren', 30),
     ok, suche,
@@ -39,7 +39,7 @@ m['m_description'] = (
  "Du musst nur: Handy entsperrt und hochkant, Shizuku laeuft. "
  "Klappt ein Schritt nicht (Zeit um), tippt es nichts weiter, laesst myCupra offen und meldet es per Benachrichtigung; dann den Ort selbst waehlen und senden. "
  "Protokoll der letzten 3 Laeufe: Download/cupra/log.txt. Bei einem Fehler wird ein Bild Download/cupra/fehler-<Tag>-<Zeit>.png gespeichert (die letzten 3). "
- "v10.1 (19.12.2026): quittiert den Hinweis Parkposition nicht verfuegbar (Zuendung an) selbst, erkennt die Karte unabhaengig vom Ausschnitt. v10 (17.12.2026): keine festen Pausen mehr, Bildpruefung vor jedem Schritt, keine Dauer-Bildschirmfotos, Kategorie Auto & Vehicles. "
+ "v10.2 (19.12.2026): Knopfsuche ca. 3x schneller (Lauf 15:06 brauchte 25 s allein dafuer), ausfuehrlicheres Protokoll (Pruefungen, Bildabzug-Dauer, Zustand und Farben beim Fehler), 5 Laeufe. v10.1 (19.12.2026): quittiert den Hinweis Parkposition nicht verfuegbar (Zuendung an) selbst, erkennt die Karte unabhaengig vom Ausschnitt. v10 (17.12.2026): keine festen Pausen mehr, Bildpruefung vor jedem Schritt, keine Dauer-Bildschirmfotos, Kategorie Auto & Vehicles. "
  "v9.1: wartet auf die Trefferliste. v9: Knopf per Pixelsuche.")
 for g in d['globalVariables']:
     if g['m_name'] == 'ziel': g['m_stringValue'] = ''
