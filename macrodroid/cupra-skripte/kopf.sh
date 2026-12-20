@@ -33,9 +33,9 @@ tastatur_da() { nah 60 1700 51 43 31 6 && nah 540 1700 31 25 16 8; }
 pille_da() { tastatur_da && nah 700 1553 51 43 31 6; }
 liste_da() { dunkel 1000 500 && dunkel 1000 540 && dunkel 1000 580; }
 weiss() { px $1 $2; [ $P1 -ge 235 ] && [ $P2 -ge 235 ] && [ $P3 -ge 235 ]; }
-# Weissen Senden-Knopf suchen: Spalte x=100 ab y=1500 in Schritten von 12 px (ca. 75 Lesevorgaenge),
+# Weissen Senden-Knopf suchen: Spalte x=100 ab y=1700 in Schritten von 12 px (ca. 58 Lesevorgaenge),
 # weisser Streifen 72-180 px hoch, in der Mitte auch weiss bei x=980: setzt KY = Mitte
-knopf() { KY=""; y=1500; lauf=0; start=0
+knopf() { KY=""; y=1700; lauf=0; start=0
   while [ $y -lt $((H-12)) ]; do
     if weiss 100 $y; then [ $lauf -eq 0 ] && start=$y; lauf=$((lauf+1))
     else
@@ -53,11 +53,32 @@ stabil() { knopf || return 1; a=$KY; sleep 0.25; roh || return 1
 # Gruener Haken der Bestaetigung "Das Sonderziel wurde zum Fahrzeug gesendet"
 gruen_da() { n=0; for y in 2212 2220 2232; do o=$((HDR + (y*W + 90)*4)); set -- $(od -An -v -tu1 -j $o -N 200 $R)
     while [ $# -ge 4 ]; do [ $2 -gt 150 ] && [ $1 -lt 120 ] && [ $3 -lt 120 ] && n=$((n+1)); shift 4; done; done; [ $n -ge 6 ]; }
+# Hinweis "Parkposition nicht verfuegbar" kann (Zuendung an) auch spaeter aufpoppen: dann OK tippen und 5 s Restzeit geben
+hinweis_quittieren() { [ ${HINW:-0} -lt 5 ] || return 1; hinweis_da || return 1
+  HINW=$(( ${HINW:-0} + 1 )); input tap 540 1497 </dev/null >/dev/null 2>&1
+  log "Hinweis Parkposition erkannt waehrend '$1': OK getippt ($HINW)"; sleep 0.6; return 0; }
 # warte <Pruefung> <max ms> <Name>: so kurz wie moeglich, so lange wie noetig; 0 = da, 1 = Zeit um
 warte() { t0=$(ms); n=0
   while :; do
     n=$((n+1))
-    if roh && $1; then log "$3 da nach $(( $(ms) - t0 )) ms ($n Pruefungen)"; return 0; fi
+    if roh; then
+      if hinweis_quittieren "$3"; then m=$2; [ $m -gt 5000 ] && m=5000; t0=$(( $(ms) - $2 + m )); continue; fi
+      if $1; then log "$3 da nach $(( $(ms) - t0 )) ms ($n Pruefungen)"; return 0; fi
+    fi
     [ $(( $(ms) - t0 )) -ge $2 ] && { log "$3: nach $(( $(ms) - t0 )) ms nicht da ($n Pruefungen)"; return 1; }
     sleep 0.3
   done; }
+# Warten bis myCupra bereit ist (Hinweis wird quittiert); 0 = Karte da, 1 = Zeit um
+karte_warten() { t0=$(ms); n=0
+  while :; do
+    n=$((n+1)); t1=$(ms)
+    if roh; then
+      [ $n -eq 1 ] && log "Bildabzug dauert $(( $(ms) - t1 )) ms (Bild ${W}x${H}, Kopf $HDR)"
+      if hinweis_quittieren "Karte"; then continue; fi
+      if karte_da; then log "myCupra-Karte da nach $(( $(ms) - t0 )) ms ($n Pruefungen)"; return 0; fi
+    fi
+    [ $(( $(ms) - t0 )) -ge $1 ] && { log "myCupra-Karte: nach $1 ms nicht da ($n Pruefungen)"; return 1; }
+    sleep 0.3
+  done; }
+neustart() { log "Starte myCupra neu"; am force-stop com.cupra.mycupra </dev/null >/dev/null 2>&1; sleep 1
+  am start -a android.intent.action.VIEW -d cupra://map -p com.cupra.mycupra </dev/null >/dev/null 2>&1; }

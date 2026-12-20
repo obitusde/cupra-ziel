@@ -1,6 +1,6 @@
 # MacroDroid-Makro „Cupra" – Ziel automatisch ans Auto senden
 
-Stand 19.12.2026 · Makro **v10.2** (`Cupra-v10.2.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
+Stand 20.12.2026 · Makro **v10.3** (`Cupra-v10.3.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
 
 Cupra-Ziel (und die Ladeplanung) rufen den Webhook `https://trigger.macrodroid.com/<Geräte-ID>/cupra?ziel=<Text>` auf.
 Das Makro macht dann das, was man sonst von Hand tut:
@@ -36,7 +36,7 @@ Das Makro macht dann das, was man sonst von Hand tut:
    ```
    adb shell pm grant com.arlosoft.macrodroid android.permission.WRITE_SECURE_SETTINGS
    ```
-3. `Cupra-v10.2.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
+3. `Cupra-v10.3.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
 4. Im Makro beim Auslöser „Webhook (URL)" die Adresse kopieren und in **Cupra-Ziel → Einstellungen → MacroDroid-Webhook** eintragen.
    Die Adresse enthält die Geräte-ID → **nie ins Repo, nicht teilen.**
 5. Test: Cupra-Ziel → Favorit antippen. Handy muss entsperrt sein, Bildschirm an, hochkant.
@@ -117,3 +117,12 @@ Das Makro macht dann das, was man sonst von Hand tut:
 - **Mehr Protokoll** (`Download/cupra/log.txt`, jetzt 5 Läufe): Anzahl Prüfungen je Schritt, „Bildabzug dauert … ms", Probe-Suchlauf Knopf, Hinweis-Quittierungen; **bei jedem Fehler** zusätzlich „Zustand: karte/hinweis/tastatur/pille/liste/knopf = ja/nein" und die Farben (r,g,b) an allen Prüfpunkten – damit lässt sich ohne Bild sehen, was die Prüfung gesehen hat.
 - Die Dateien-App zeigt `.txt` in der Ansicht „Downloads" nicht; Christof hat die Datei trotzdem geschickt (über „Interner Speicher" bzw. Teilen).
 - Lokal gegen echte Handy-Bilder geprüft (Normalfall beider Läufe, Hinweis, Hinweis bleibt, Liste nie, Rotation). Auf dem Handy ungetestet.
+
+## v10.3 (20.12.2026): Hinweis „Parkposition" kann auch später kommen
+
+- Protokoll 20.12.: v10.2 lief ok bei Abfahrt (06:44, 15,9 s; 19.12. 16,9–17,5 s). Fehler 06:52: Karte da → Tastatur → Chip getippt (Text eingefügt) → **erst dann** kam der Hinweis „PARKPOSITION NICHT VERFÜGBAR" (Zündung an), schloss die Tastatur und verdeckte alles → Trefferliste nie, Abbruch nach 12 s. Zustand im Protokoll: `hinweis=ja`, `tastatur=nein`, OK-Stelle (250,250,250). Der Hinweis erscheint also nicht immer gleich früh (19.12. 17:02: schon nach 1 s).
+- Jetzt **in jedem Wartepunkt** (`warte`, `karte_warten` in `kopf.sh`): Hinweis erkannt → OK (540,1497) tippen, danach 5 s Restzeit; bis 5× je Skript.
+- Kommt danach trotzdem keine Trefferliste (Eingabe evtl. verloren): `3-eingabe.sh` startet myCupra **einmal neu** (`am force-stop` + `am start -a VIEW -d cupra://map -p com.cupra.mycupra`), wartet auf die Karte, tippt ins Suchfeld und macht Chip → Liste → Treffer noch einmal. Erst dann Fehler (Zustand + Farben + Bild).
+- Probe-Suchlauf des Senden-Knopfs entfernt (kostete 2,5–3 s je Lauf); Suchbereich ab y=1700 (~58 statt ~75 Lesevorgänge).
+- Skripte: `1-start`, `2-karte`, `3-eingabe` (ersetzt `3-suche` + `4-treffer`), `4-senden`. Makro hat jetzt 8 Aktionen.
+- Lokal mit Szenen-Simulation (echte Handy-Bilder, Hinweis spät → Liste kommt / kommt nie / Neustart / wieder Hinweis) geprüft. Der Neustart per `am start` am Handy **ungetestet**.

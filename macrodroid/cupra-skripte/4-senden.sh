@@ -1,5 +1,4 @@
 [ -f $B/abbruch ] && exit 0
-t1=$(ms); roh && knopf; log "Probe-Suchlauf Knopf dauert $(( $(ms) - t1 )) ms (Ergebnis y=${KY:-nein})"
 warte stabil 15000 "Senden-Knopf" || fehler "Senden-Knopf nicht gefunden - nichts weiter getippt"
 TAP=$KY
 input tap 540 $TAP </dev/null >/dev/null 2>&1
