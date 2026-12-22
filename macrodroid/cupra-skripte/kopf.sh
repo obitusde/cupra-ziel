@@ -8,6 +8,7 @@ zustand() { roh || { log "Zustand: Bildabzug fehlgeschlagen (Datei leer oder For
   z=""; for f in karte_da hinweis_da tastatur_da pille_da liste_da; do if $f; then z="$z ${f%_da}=ja"; else z="$z ${f%_da}=nein"; fi; done
   if knopf; then z="$z knopf=y$KY"; else z="$z knopf=nein"; fi
   log "Zustand:$z"
+  log "Vordergrund: $(dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | cut -c1-120)"
   c=""; for p in "540 246 Suchleiste" "948 660 Ebenen" "540 1497 OK-Stelle" "60 1700 Tastatur" "700 1553 Chip" "1000 540 Liste" "100 2230 Knopf"; do set -- $p; px $1 $2; c="$c $3=$P1,$P2,$P3"; done
   log "Farben (r,g,b):$c (Bild ${W}x${H}, Kopf $HDR)"; return 0; }
 # Fehler: Protokoll, EIN Bild (nur die letzten 3 bleiben), Marker fuer die Folgeschritte, Meldung, Ende
@@ -28,7 +29,8 @@ dunkel() { px $1 $2; mx=$P1; mn=$P1; for v in $P2 $P3; do [ $v -gt $mx ] && mx=$
 # myCupra-Oberflaeche da (unabhaengig vom Kartenausschnitt): Suchleiste dunkel + Knopf "Ebenen" (21,24,30); abgedunkelt (Hinweis) = nein
 karte_da() { dunkel 540 246 && nah 948 660 21 24 30 6 && nah 948 700 21 24 30 6; }
 # Hinweis "PARKPOSITION NICHT VERFUEGBAR" (Zuendung an): weisser OK-Knopf
-hinweis_da() { weiss 200 1500 && weiss 540 1450 && weiss 900 1500; }
+# nur wenn myCupra abgedunkelt ist (Suchleiste (8,9,9) statt (21,22,23)); eine weisse Fremd-App (z.B. Google Maps) zaehlt nicht
+hinweis_da() { px 540 246; [ $P1 -le 14 ] && [ $P2 -le 14 ] && [ $P3 -le 14 ] && weiss 200 1500 && weiss 540 1450 && weiss 900 1500; }
 tastatur_da() { nah 60 1700 51 43 31 6 && nah 540 1700 31 25 16 8; }
 pille_da() { tastatur_da && nah 700 1553 51 43 31 6; }
 liste_da() { dunkel 1000 500 && dunkel 1000 540 && dunkel 1000 580; }

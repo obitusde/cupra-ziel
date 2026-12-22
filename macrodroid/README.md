@@ -1,6 +1,6 @@
 # MacroDroid-Makro „Cupra" – Ziel automatisch ans Auto senden
 
-Stand 20.12.2026 · Makro **v10.3** (`Cupra-v10.3.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
+Stand 22.12.2026 · Makro **v10.4** (`Cupra-v10.4.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
 
 Cupra-Ziel (und die Ladeplanung) rufen den Webhook `https://trigger.macrodroid.com/<Geräte-ID>/cupra?ziel=<Text>` auf.
 Das Makro macht dann das, was man sonst von Hand tut:
@@ -36,7 +36,7 @@ Das Makro macht dann das, was man sonst von Hand tut:
    ```
    adb shell pm grant com.arlosoft.macrodroid android.permission.WRITE_SECURE_SETTINGS
    ```
-3. `Cupra-v10.3.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
+3. `Cupra-v10.4.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
 4. Im Makro beim Auslöser „Webhook (URL)" die Adresse kopieren und in **Cupra-Ziel → Einstellungen → MacroDroid-Webhook** eintragen.
    Die Adresse enthält die Geräte-ID → **nie ins Repo, nicht teilen.**
 5. Test: Cupra-Ziel → Favorit antippen. Handy muss entsperrt sein, Bildschirm an, hochkant.
@@ -126,3 +126,11 @@ Das Makro macht dann das, was man sonst von Hand tut:
 - Probe-Suchlauf des Senden-Knopfs entfernt (kostete 2,5–3 s je Lauf); Suchbereich ab y=1700 (~58 statt ~75 Lesevorgänge).
 - Skripte: `1-start`, `2-karte`, `3-eingabe` (ersetzt `3-suche` + `4-treffer`), `4-senden`. Makro hat jetzt 8 Aktionen.
 - Lokal mit Szenen-Simulation (echte Handy-Bilder, Hinweis spät → Liste kommt / kommt nie / Neustart / wieder Hinweis) geprüft. Der Neustart per `am start` am Handy **ungetestet**.
+
+## v10.4 (22.12.2026): Diagnose statt Neustart
+
+- Protokoll 21.12. früh: v10.3 scheiterte zweimal (07:16, 07:23) nach dem Chip-Tipp (Trefferliste kam nicht, bei 07:23 auch kein Hinweis), danach zwei Läufe ohne Änderung ✅ („flüssig und schnell"). Fehler also sporadisch, Ursache offen (Verdacht: myCupra morgens direkt nach dem Start träge – unbelegt).
+- Der Neustart-Versuch half nie: nach dem Neustart fehlte der Zwischenablage-Chip (Gboard bietet ihn nur einmal an, Fehlerbild 07:23 zeigte leeres Suchfeld). → **entfernt**; bei Fehler bleibt der Bildschirm wie er ist und wird als Fehlerbild gesichert (zeigt endlich den Moment des Ausbleibens).
+- Zusätzlich im Fehlerprotokoll: `Vordergrund:` (welche App vorne ist, per `dumpsys window`; ob das über Shizuku antwortet, ist ungetestet).
+- Hinweis-Erkennung (`hinweis_da`) verlangt jetzt abgedunkelte myCupra-Suchleiste (≤ 14) – ein weißer Fremdschirm (Google Maps am 21.12. 07:16:27) löste vorher fälschlich „OK" aus. Lokal an den echten Bildern geprüft (nur Hinweisbild = ja).
+- Normaler Ablauf und Tempo unverändert, keine zusätzlichen Bilder bei erfolgreichen Läufen.

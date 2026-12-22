@@ -5,7 +5,7 @@ Aufruf: python3 macrodroid/cupra-bauen.py   (im Repo-Hauptverzeichnis)"""
 import json, copy, random, os
 D = os.path.dirname(os.path.abspath(__file__))
 S = os.path.join(D, 'cupra-skripte')
-NAME, DATEI = 'Cupra v10.3', 'Cupra-v10.3.macro'
+NAME, DATEI = 'Cupra v10.4', 'Cupra-v10.4.macro'
 KATEGORIE = 'Auto & Vehicles'
 sig = lambda: random.randint(-2**62, 2**62)
 d = json.load(open(os.path.join(D, 'Cupra-v9.1.macro')))
@@ -26,7 +26,7 @@ m['m_actionList'] = [
     clip, intent,
     shell('2-karte.sh', 'Warten bis myCupra bereit ist, Hinweis Parkposition quittieren', 30),
     ok, suche,
-    shell('3-eingabe.sh', 'Ziel einfuegen, ersten Treffer tippen; bei Fehlschlag myCupra einmal neu starten', 90),
+    shell('3-eingabe.sh', 'Ziel einfuegen, ersten Treffer tippen; bei Fehlschlag Bild und Zustand sichern', 40),
     shell('4-senden.sh', 'Senden-Knopf suchen, tippen, auf Bestaetigung warten, Startbildschirm, myCupra beenden', 50),
 ]
 m['m_name'] = NAME; m['m_GUID'] = sig(); m['m_category'] = KATEGORIE
@@ -38,7 +38,7 @@ m['m_description'] = (
  "Du musst nur: Handy entsperrt und hochkant, Shizuku laeuft. "
  "Klappt ein Schritt nicht (Zeit um), tippt es nichts weiter, laesst myCupra offen und meldet es per Benachrichtigung; dann den Ort selbst waehlen und senden. "
  "Protokoll der letzten 3 Laeufe: Download/cupra/log.txt. Bei einem Fehler wird ein Bild Download/cupra/fehler-<Tag>-<Zeit>.png gespeichert (die letzten 3). "
- "v10.3 (20.12.2026): Hinweis Parkposition wird in jedem Schritt quittiert (kam einmal erst nach dem Einfuegen), bei Fehlschlag der Eingabe startet myCupra einmal neu; Probe-Suchlauf entfernt (3 s gespart). v10.2 (19.12.2026): Knopfsuche ca. 3x schneller (Lauf 15:06 brauchte 25 s allein dafuer), ausfuehrlicheres Protokoll (Pruefungen, Bildabzug-Dauer, Zustand und Farben beim Fehler), 5 Laeufe. v10.1 (19.12.2026): quittiert den Hinweis Parkposition nicht verfuegbar (Zuendung an) selbst, erkennt die Karte unabhaengig vom Ausschnitt. v10 (17.12.2026): keine festen Pausen mehr, Bildpruefung vor jedem Schritt, keine Dauer-Bildschirmfotos, Kategorie Auto & Vehicles. "
+ "v10.4 (22.12.2026): normaler Ablauf und Tempo unveraendert; bei einem Fehler wird der Bildschirm im Moment des Ausbleibens gesichert (Bild, Zustand, Vordergrund-App) statt myCupra neu zu starten; der Hinweis Parkposition wird nur noch erkannt, wenn myCupra abgedunkelt ist. v10.3 (20.12.2026): Hinweis Parkposition wird in jedem Schritt quittiert (kam einmal erst nach dem Einfuegen), bei Fehlschlag der Eingabe startet myCupra einmal neu; Probe-Suchlauf entfernt (3 s gespart). v10.2 (19.12.2026): Knopfsuche ca. 3x schneller (Lauf 15:06 brauchte 25 s allein dafuer), ausfuehrlicheres Protokoll (Pruefungen, Bildabzug-Dauer, Zustand und Farben beim Fehler), 5 Laeufe. v10.1 (19.12.2026): quittiert den Hinweis Parkposition nicht verfuegbar (Zuendung an) selbst, erkennt die Karte unabhaengig vom Ausschnitt. v10 (17.12.2026): keine festen Pausen mehr, Bildpruefung vor jedem Schritt, keine Dauer-Bildschirmfotos, Kategorie Auto & Vehicles. "
  "v9.1: wartet auf die Trefferliste. v9: Knopf per Pixelsuche.")
 for g in d['globalVariables']:
     if g['m_name'] == 'ziel': g['m_stringValue'] = ''
