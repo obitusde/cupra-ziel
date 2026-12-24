@@ -1,5 +1,10 @@
 [ -f $B/abbruch ] && exit 0
-warte stabil 15000 "Senden-Knopf" || fehler "Senden-Knopf nicht gefunden - nichts weiter getippt"
+# Senden-Knopf abwarten; kommt keiner (Treffer-Tipp griff nicht), Bild sichern und Treffer einmal erneut tippen
+if ! warte stabil 8000 "Senden-Knopf"; then
+  log "Kein Senden-Knopf nach 8 s - Bild gesichert, Treffer wird erneut getippt"; roh && zustand; bild
+  treffer_nochmal || fehler "Treffer-Wiederholung fehlgeschlagen - nichts weiter getippt"
+  warte stabil 12000 "Senden-Knopf (Wiederholung)" || fehler "Senden-Knopf nicht gefunden (auch nach Wiederholung) - nichts weiter getippt"
+fi
 TAP=$KY
 input tap 540 $TAP </dev/null >/dev/null 2>&1
 log "Senden-Knopf getippt bei y=$TAP"

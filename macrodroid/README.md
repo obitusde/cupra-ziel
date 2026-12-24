@@ -1,6 +1,6 @@
 # MacroDroid-Makro „Cupra" – Ziel automatisch ans Auto senden
 
-Stand 22.12.2026 · Makro **v10.4** (`Cupra-v10.4.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
+Stand 24.12.2026 · Makro **v10.5** (`Cupra-v10.5.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
 
 Cupra-Ziel (und die Ladeplanung) rufen den Webhook `https://trigger.macrodroid.com/<Geräte-ID>/cupra?ziel=<Text>` auf.
 Das Makro macht dann das, was man sonst von Hand tut:
@@ -36,7 +36,7 @@ Das Makro macht dann das, was man sonst von Hand tut:
    ```
    adb shell pm grant com.arlosoft.macrodroid android.permission.WRITE_SECURE_SETTINGS
    ```
-3. `Cupra-v10.4.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
+3. `Cupra-v10.5.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
 4. Im Makro beim Auslöser „Webhook (URL)" die Adresse kopieren und in **Cupra-Ziel → Einstellungen → MacroDroid-Webhook** eintragen.
    Die Adresse enthält die Geräte-ID → **nie ins Repo, nicht teilen.**
 5. Test: Cupra-Ziel → Favorit antippen. Handy muss entsperrt sein, Bildschirm an, hochkant.
@@ -134,3 +134,11 @@ Das Makro macht dann das, was man sonst von Hand tut:
 - Zusätzlich im Fehlerprotokoll: `Vordergrund:` (welche App vorne ist, per `dumpsys window`; ob das über Shizuku antwortet, ist ungetestet).
 - Hinweis-Erkennung (`hinweis_da`) verlangt jetzt abgedunkelte myCupra-Suchleiste (≤ 14) – ein weißer Fremdschirm (Google Maps am 21.12. 07:16:27) löste vorher fälschlich „OK" aus. Lokal an den echten Bildern geprüft (nur Hinweisbild = ja).
 - Normaler Ablauf und Tempo unverändert, keine zusätzlichen Bilder bei erfolgreichen Läufen.
+
+## v10.5 (24.12.2026): Trefferliste auch bei nur einem Treffer, Wiederholung bei fehlendem Senden-Knopf
+
+- Protokoll 23./24.12.: v10.4 ✅ 24.12. 11:56 (Hinweis 2× quittiert, 19,5 s) und 23.12. 22:40 (Hinweis erst nach der Karte, Tastatur zu → Suchfeld getippt, 19,4 s). ❌ 23.12. 17:48: Ziel „Carrefour de Villereuse 2A": Fehlerbild zeigt Text korrekt eingefügt und **einen** Treffer („Parking de Villereuse SA"), aber `Liste=…` fiel durch.
+- **Ursache:** `liste_da` prüfte x=1000 bei y=500/540/580; bei nur 1 Treffer endet die Liste bei y≈575, der dritte Punkt lag auf der Karte (36,47,62) → „Liste nicht da". Neue Punkte **y=400/470/540**; an allen echten Bildern geprüft (1 Treffer, 2 Treffer, lange Listen = ja; leere Karte mit Tastatur, Weltkarte, App-Start = nein). Erklärt sehr wahrscheinlich auch die Früh-Ausfälle vom 21.12. (07:16/07:23, dort ohne Bild nicht belegt).
+- **Zweiter Fall (21.12. 16:26, v10.3):** nach dem Treffer-Tipp zeigte myCupra die Weltkarte mit dem Suchtext, kein Detailblatt → Senden-Knopf nie da. Jetzt: nach 8 s ohne Knopf Bild + Zustand sichern, Suchfeld antippen (Text steht noch, kein Chip nötig), Liste abwarten, Treffer **einmal erneut** tippen, dann noch 12 s auf den Knopf. Einzelfall, ob die Wiederholung dort hilft: ungetestet.
+- Debug: Fehlerbilder jetzt die letzten 5 (statt 3), Farbwerte der drei Listen-Punkte einzeln im Protokoll, Eingabe-Schritte als `eingeben()`/`treffer_nochmal()` in `kopf.sh` (3-eingabe und 4-senden rufen sie).
+- Lokal in Szenen geprüft: lange Liste, 1-Treffer-Liste (echtes Bild vom 23.12.), Weltkarte → Wiederholung → Senden. Normaler Ablauf und Tempo unverändert.

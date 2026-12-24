@@ -9,11 +9,13 @@ zustand() { roh || { log "Zustand: Bildabzug fehlgeschlagen (Datei leer oder For
   if knopf; then z="$z knopf=y$KY"; else z="$z knopf=nein"; fi
   log "Zustand:$z"
   log "Vordergrund: $(dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | cut -c1-120)"
-  c=""; for p in "540 246 Suchleiste" "948 660 Ebenen" "540 1497 OK-Stelle" "60 1700 Tastatur" "700 1553 Chip" "1000 540 Liste" "100 2230 Knopf"; do set -- $p; px $1 $2; c="$c $3=$P1,$P2,$P3"; done
+  c=""; for p in "540 246 Suchleiste" "948 660 Ebenen" "540 1497 OK-Stelle" "60 1700 Tastatur" "700 1553 Chip" "1000 400 Liste1" "1000 470 Liste2" "1000 540 Liste3" "100 2230 Knopf"; do set -- $p; px $1 $2; c="$c $3=$P1,$P2,$P3"; done
   log "Farben (r,g,b):$c (Bild ${W}x${H}, Kopf $HDR)"; return 0; }
-# Fehler: Protokoll, EIN Bild (nur die letzten 3 bleiben), Marker fuer die Folgeschritte, Meldung, Ende
-fehler() { log "FEHLER: $1"; zustand; screencap -p $B/fehler-$(date +%d-%H%M%S).png </dev/null >/dev/null 2>&1
-  ls -1t $B/fehler-*.png 2>/dev/null | tail -n +4 | while read f; do rm -f "$f"; done
+# Fehler: Protokoll, Bild (die letzten 5 bleiben), Marker fuer die Folgeschritte, Meldung, Ende
+# Bild sichern (nur im Fehlerfall, normale Laeufe machen keine Bilder); es bleiben die letzten 5
+bild() { screencap -p $B/fehler-$(date +%d-%H%M%S).png </dev/null >/dev/null 2>&1
+  ls -1t $B/fehler-*.png 2>/dev/null | tail -n +6 | while read f; do rm -f "$f"; done; }
+fehler() { log "FEHLER: $1"; zustand; bild
   echo 1 > $B/abbruch; rm -f $R; melde "$1 (Bild: Download/cupra)"; exit 0; }
 # Bildschirm als Rohdaten lesen: setzt W H HDR (Kopf 16 oder 12 Byte)
 roh() { screencap $R </dev/null >/dev/null 2>&1; [ -s $R ] || return 1
@@ -33,7 +35,8 @@ karte_da() { dunkel 540 246 && nah 948 660 21 24 30 6 && nah 948 700 21 24 30 6;
 hinweis_da() { px 540 246; [ $P1 -le 14 ] && [ $P2 -le 14 ] && [ $P3 -le 14 ] && weiss 200 1500 && weiss 540 1450 && weiss 900 1500; }
 tastatur_da() { nah 60 1700 51 43 31 6 && nah 540 1700 31 25 16 8; }
 pille_da() { tastatur_da && nah 700 1553 51 43 31 6; }
-liste_da() { dunkel 1000 500 && dunkel 1000 540 && dunkel 1000 580; }
+# Trefferliste: auch bei nur 1 Treffer (Liste endet bei y~575) liegen alle drei Punkte noch in der Liste; ohne Liste ist dort Karte oder Chip-Leiste
+liste_da() { dunkel 1000 400 && dunkel 1000 470 && dunkel 1000 540; }
 weiss() { px $1 $2; [ $P1 -ge 235 ] && [ $P2 -ge 235 ] && [ $P3 -ge 235 ]; }
 # Weissen Senden-Knopf suchen: Spalte x=100 ab y=1700 in Schritten von 12 px (ca. 58 Lesevorgaenge),
 # weisser Streifen 72-180 px hoch, in der Mitte auch weiss bei x=980: setzt KY = Mitte
@@ -84,3 +87,20 @@ karte_warten() { t0=$(ms); n=0
   done; }
 neustart() { log "Starte myCupra neu"; am force-stop com.cupra.mycupra </dev/null >/dev/null 2>&1; sleep 1
   am start -a android.intent.action.VIEW -d cupra://map -p com.cupra.mycupra </dev/null >/dev/null 2>&1; }
+
+# Suchtext einfuegen und ersten Treffer tippen (ohne Abbruch): 0 = Treffer getippt, 1 = Schritt fehlgeschlagen (Name in FEHLSCHRITT)
+eingeben() { FEHLSCHRITT=""
+  if ! warte tastatur_da 3000 "Tastatur"; then
+    log "Tastatur nicht oben, tippe ins Suchfeld"; input tap 540 246 </dev/null >/dev/null 2>&1
+    warte tastatur_da 5000 "Tastatur (2. Versuch)" || { FEHLSCHRITT="Tastatur nicht erschienen"; return 1; }
+  fi
+  warte pille_da 5000 "Zwischenablage-Chip" || { FEHLSCHRITT="Zwischenablage-Chip nicht erschienen"; return 1; }
+  input tap 570 1553 </dev/null >/dev/null 2>&1; log "Chip getippt"
+  warte liste_da 12000 "Trefferliste" || { FEHLSCHRITT="Trefferliste nicht erschienen"; return 1; }
+  sleep 0.5; input tap 540 470 </dev/null >/dev/null 2>&1; log "Ersten Treffer getippt"; return 0; }
+# Zweiter Anlauf, wenn nach dem Treffer-Tipp kein Senden-Knopf kam (z.B. Weltkarte ohne Detailblatt, 21.12. 16:26):
+# der Suchtext steht noch im Feld, also nur Feld antippen, Liste abwarten, Treffer erneut tippen (kein Chip noetig)
+treffer_nochmal() { input tap 540 246 </dev/null >/dev/null 2>&1
+  warte tastatur_da 4000 "Tastatur (Wiederholung)" || return 1
+  warte liste_da 8000 "Trefferliste (Wiederholung)" || return 1
+  sleep 0.5; input tap 540 470 </dev/null >/dev/null 2>&1; log "Ersten Treffer erneut getippt"; return 0; }
