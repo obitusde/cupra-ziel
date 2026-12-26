@@ -9,7 +9,7 @@ zustand() { roh || { log "Zustand: Bildabzug fehlgeschlagen (Datei leer oder For
   if knopf; then z="$z knopf=y$KY"; else z="$z knopf=nein"; fi
   log "Zustand:$z"
   log "Vordergrund: $(dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | cut -c1-120)"
-  c=""; for p in "540 246 Suchleiste" "948 660 Ebenen" "540 1497 OK-Stelle" "60 1700 Tastatur" "700 1553 Chip" "1000 400 Liste1" "1000 470 Liste2" "1000 540 Liste3" "100 2230 Knopf"; do set -- $p; px $1 $2; c="$c $3=$P1,$P2,$P3"; done
+  c=""; for p in "540 246 Suchleiste" "948 660 Ebenen" "540 1497 OK-Stelle" "60 1700 Tastatur" "700 1553 Chip" "1000 420 Liste1" "1000 450 Liste2" "1000 540 Liste3" "100 2230 Knopf"; do set -- $p; px $1 $2; c="$c $3=$P1,$P2,$P3"; done
   log "Farben (r,g,b):$c (Bild ${W}x${H}, Kopf $HDR)"; return 0; }
 # Fehler: Protokoll, Bild (die letzten 5 bleiben), Marker fuer die Folgeschritte, Meldung, Ende
 # Bild sichern (nur im Fehlerfall, normale Laeufe machen keine Bilder); es bleiben die letzten 5
@@ -35,8 +35,8 @@ karte_da() { dunkel 540 246 && nah 948 660 21 24 30 6 && nah 948 700 21 24 30 6;
 hinweis_da() { px 540 246; [ $P1 -le 14 ] && [ $P2 -le 14 ] && [ $P3 -le 14 ] && weiss 200 1500 && weiss 540 1450 && weiss 900 1500; }
 tastatur_da() { nah 60 1700 51 43 31 6 && nah 540 1700 31 25 16 8; }
 pille_da() { tastatur_da && nah 700 1553 51 43 31 6; }
-# Trefferliste: auch bei nur 1 Treffer (Liste endet bei y~575) liegen alle drei Punkte noch in der Liste; ohne Liste ist dort Karte oder Chip-Leiste
-liste_da() { dunkel 1000 400 && dunkel 1000 470 && dunkel 1000 540; }
+# Trefferliste: Listenhintergrund (21,22,23) direkt unter dem Suchfeld, egal wie kurz die Liste ist; ohne Liste ist dort die Karte
+liste_da() { nah 1000 420 21 22 23 4 && nah 1000 450 21 22 23 4; }
 weiss() { px $1 $2; [ $P1 -ge 235 ] && [ $P2 -ge 235 ] && [ $P3 -ge 235 ]; }
 # Weissen Senden-Knopf suchen: Spalte x=100 ab y=1700 in Schritten von 12 px (ca. 58 Lesevorgaenge),
 # weisser Streifen 72-180 px hoch, in der Mitte auch weiss bei x=980: setzt KY = Mitte
@@ -96,7 +96,11 @@ eingeben() { FEHLSCHRITT=""
   fi
   warte pille_da 5000 "Zwischenablage-Chip" || { FEHLSCHRITT="Zwischenablage-Chip nicht erschienen"; return 1; }
   input tap 570 1553 </dev/null >/dev/null 2>&1; log "Chip getippt"
-  warte liste_da 12000 "Trefferliste" || { FEHLSCHRITT="Trefferliste nicht erschienen"; return 1; }
+  if ! warte liste_da 4000 "Trefferliste"; then
+    # frueh festhalten, was auf dem Schirm ist (bevor man von Hand eingreift), dann weiter warten
+    log "Noch keine Trefferliste nach 4 s - Bild gesichert, warte weiter"; bild; zustand
+    warte liste_da 8000 "Trefferliste (spaet)" || { FEHLSCHRITT="Trefferliste nicht erschienen"; return 1; }
+  fi
   sleep 0.5; input tap 540 470 </dev/null >/dev/null 2>&1; log "Ersten Treffer getippt"; return 0; }
 # Zweiter Anlauf, wenn nach dem Treffer-Tipp kein Senden-Knopf kam (z.B. Weltkarte ohne Detailblatt, 21.12. 16:26):
 # der Suchtext steht noch im Feld, also nur Feld antippen, Liste abwarten, Treffer erneut tippen (kein Chip noetig)

@@ -1,6 +1,6 @@
 # MacroDroid-Makro „Cupra" – Ziel automatisch ans Auto senden
 
-Stand 24.12.2026 · Makro **v10.5** (`Cupra-v10.5.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
+Stand 26.12.2026 · Makro **v10.6** (`Cupra-v10.6.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
 
 Cupra-Ziel (und die Ladeplanung) rufen den Webhook `https://trigger.macrodroid.com/<Geräte-ID>/cupra?ziel=<Text>` auf.
 Das Makro macht dann das, was man sonst von Hand tut:
@@ -36,7 +36,7 @@ Das Makro macht dann das, was man sonst von Hand tut:
    ```
    adb shell pm grant com.arlosoft.macrodroid android.permission.WRITE_SECURE_SETTINGS
    ```
-3. `Cupra-v10.5.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
+3. `Cupra-v10.6.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
 4. Im Makro beim Auslöser „Webhook (URL)" die Adresse kopieren und in **Cupra-Ziel → Einstellungen → MacroDroid-Webhook** eintragen.
    Die Adresse enthält die Geräte-ID → **nie ins Repo, nicht teilen.**
 5. Test: Cupra-Ziel → Favorit antippen. Handy muss entsperrt sein, Bildschirm an, hochkant.
@@ -142,3 +142,9 @@ Das Makro macht dann das, was man sonst von Hand tut:
 - **Zweiter Fall (21.12. 16:26, v10.3):** nach dem Treffer-Tipp zeigte myCupra die Weltkarte mit dem Suchtext, kein Detailblatt → Senden-Knopf nie da. Jetzt: nach 8 s ohne Knopf Bild + Zustand sichern, Suchfeld antippen (Text steht noch, kein Chip nötig), Liste abwarten, Treffer **einmal erneut** tippen, dann noch 12 s auf den Knopf. Einzelfall, ob die Wiederholung dort hilft: ungetestet.
 - Debug: Fehlerbilder jetzt die letzten 5 (statt 3), Farbwerte der drei Listen-Punkte einzeln im Protokoll, Eingabe-Schritte als `eingeben()`/`treffer_nochmal()` in `kopf.sh` (3-eingabe und 4-senden rufen sie).
 - Lokal in Szenen geprüft: lange Liste, 1-Treffer-Liste (echtes Bild vom 23.12.), Weltkarte → Wiederholung → Senden. Normaler Ablauf und Tempo unverändert.
+
+## v10.6 (26.12.2026): Liste am oberen Rand erkennen, frühes Fehlerbild
+
+- 25.12. 12:02 ✅ v10.5 (18,6 s). ❌ 26.12. 14:31 („P5 Wiesbaden Hauptbahnhof, Salzbachstraße, …"): Liste nicht erkannt; Christof tippte während des Wartens den (einzigen) Treffer und „Senden" selbst. Das Fehlerbild kam erst nach dem Senden und zeigt die Liste nicht → Ursache nicht belegt (Vermutung: niedriger Eintrag, unterster Prüfpunkt auf der Karte).
+- `liste_da` = Listenhintergrund (21,22,23) bei x=1000, y=420 und 450 (direkt unter dem Suchfeld). An allen echten Bildern geprüft: 1 Treffer, 2 Treffer, lange Listen = ja; Karte, leere Suche mit Tastatur, Weltkarte, fremde App, Hinweis, Detailblatt = nein. Sehr langer Suchtext (3 Zeilen im Feld) ungeprüft.
+- Ist nach 4 s keine Liste erkannt: sofort Bild + Farbwerte, dann noch 8 s warten. Normale Läufe (~1,5 s) unverändert.
