@@ -1,6 +1,6 @@
 # Cupra-Ziel — Projektstand für Claude
 
-**Stand 26.12.2026** · App (`index.html`) v0.6.0 · MacroDroid-Makro (`macrodroid/Cupra-v10.6.macro`) v10.6 · Apps Script (`apps-script/Code.js`) v0.6.0 · Action (`.github/workflows/apps-script.yml`) v1.0.1 · Service Worker (`sw.js`) v1.1.0
+**Stand 29.12.2026** · App (`index.html`) v0.6.0 · MacroDroid-Makro (`macrodroid/Cupra-v10.6.macro`) v10.6 · Apps Script (`apps-script/Code.js`) v0.7.0 · Action (`.github/workflows/apps-script.yml`) v1.0.1 · Service Worker (`sw.js`) v1.1.0
 
 ## 1. Nutzer und Arbeitsweise (unbedingt beachten)
 
@@ -49,6 +49,13 @@ Google Maps (Teilen) ──text/url──► PWA (GitHub Pages, index.html, shar
 - **Schnellzugriff** (Manifest `shortcuts`, lange aufs Icon drücken): seit v0.3.0 nur noch `./?oeffne=map` → großer Knopf + ein direkter Versuch. `/map/evroute`, `/destsync`, `/tourimport`, `/home` öffneten bei Christof (19.10.2026) nur die Startseite von myCupra → samt Testknöpfen entfernt (4 ja). Chrome übernimmt geänderte Shortcuts erst mit dem WebAPK-Update (bis ~1 Tag). Rückkehr bei Fehlschlag `?zurueck=M-<Methode>` bzw. `S-<pfad>`. Methoden nur noch K (Karte, Standard) und B (oauth-callback, Rückfall).
 - **Fahrtenbuch** (Android-App, privates Repo, seit v0.6.0, Christof 26.12.2026): „Ans Auto senden" öffnet beim Tippen zusätzlich `intent://ziel?name=…&lat=…&lon=…#Intent;scheme=fahrtenbuch;end` (`fahrtenbuchUrl`). Die App übernimmt das Ziel ohne Oberfläche und schließt sich sofort. Ohne Paket und ohne Rückfall-Adresse, damit ohne die App nichts passiert. Muss **vor** dem Webhook laufen, sonst stört es das Makro in myCupra.
 - **Ladeplanung** (gleicher Ursprung `obitusde.github.io`) liest denselben Webhook-Eintrag und hat seit App v0.33.0 „Ans Auto senden" in den Stationsdetails.
+
+- **Ladestationen für Bornfahrt (Script v0.7.0, 29.12.2026):** `stationen`, `stationNeu`, `stationAendern`,
+  `stationLoeschen` arbeiten mit dem Schlüssel direkt im Sheet „Ladestationen“ (Blatt `Ladepunkte`, nach Spaltennamen, nur
+  einzelne Zellen; Gelöschtes nach „Gelöscht“). `stationen` ergänzt am PC angelegte Zeilen, die nur einen Maps-Link haben.
+  Neue Spalte „Ausgeblendet“ entsteht erst beim ersten Ausblenden. Tests: `tests/test-stationen.js`.
+- **Christof 29.12.2026:** Die Webseite Cupra-Ziel soll weg, sobald alles in Bornfahrt läuft; **das Script bleibt** (Bornfahrt
+  braucht es). Abschalten erst auf sein Wort.
 
 ## 4. Zugänge
 

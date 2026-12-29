@@ -1,6 +1,6 @@
 /**
  * Cupra-Ziel — Apps Script (Web-Dienst)
- * Version 0.6.0 (10.12.2026)
+ * Version 0.7.0 (29.12.2026)
  *
  * Nimmt einen geteilten Google-Maps-Link (oder Text mit Link) entgegen, löst ihn auf
  * und liefert Name, Koordinaten und eine Adresse, die in die Suche der myCupra-App passt.
@@ -13,6 +13,8 @@
  *   { aktion: 'pruefen' | 'liste' | 'speichern' | 'loeschen', schluessel, fav?, id? }
  *   { aktion: 'webhookSetzen', schluessel, webhook }   (leer = entfernen)
  *   { aktion: 'senden', schluessel, ziel }             (ruft den MacroDroid-Webhook auf)
+ *   { aktion: 'stationen' | 'stationNeu' | 'stationAendern' | 'stationLoeschen', schluessel, id?, werte?, trotzdem? }
+ *                                                      (Google Sheet „Ladestationen" für die App Bornfahrt)
  *
  * Link auflösen braucht keinen Schlüssel (nur öffentliche Kartendaten). Favoriten (Adressen, z. B.
  * Familie) liegen im Google Sheet „Cupra-Ziel Favoriten" und gehen nur mit dem Schlüssel – das Repo
@@ -42,8 +44,10 @@
  *          (Ebene 30, Face 2 = nördlich von ca. 45°) und wird offline in Breite/Länge umgerechnet
  *          (Beaulieu → 46.5281, 6.6236 = Lausanne; Namenssuche lieferte England, USA, Genf). Die Orts-Seite
  *          wird nicht mehr abgefragt (lieferte ohne Standort die Mitte der USA)
+ *   0.7.0  Ladestationen lesen und ändern (Christof 29.12.2026: „alles in sheets lassen aber App soll darauf vollen
+ *          Zugriff haben auch modifizieren"). Eine am PC angelegte Zeile nur mit Maps-Link wird beim Lesen ergänzt
  */
-const VERSION = '0.6.0';
+const VERSION = '0.7.0';
 const WEBHOOK_MUSTER = /^https:\/\/trigger\.macrodroid\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9_-]+$/;
 const ZIEL_MAX = 300;
 const FAV_SPALTEN = ['id', 'Name', 'Adresse', 'Lat', 'Lon', 'Reihenfolge', 'Angelegt'];
@@ -446,6 +450,7 @@ function favoritenAktion_(anfrage) {
   const sperre = LockService.getScriptLock();
   sperre.waitLock(10000);
   try {
+    if (/^station/.test(String(aktion))) return stationenAktion_(aktion, anfrage);
     const blatt = favBlatt_(SpreadsheetApp.openById(eig.getProperty('FAVORITEN_SHEET_ID')));
     if (aktion === 'liste') return { ok: true, version: VERSION, webhook: !!webhook, favoriten: favoritenLesen_(blatt) };
     if (aktion === 'speichern') {
@@ -575,4 +580,240 @@ function alsText_(wert) {
   let t = String(wert === undefined || wert === null ? '' : wert).replace(/\s+/g, ' ').trim().slice(0, 200);
   if (/^[=+\-@]/.test(t)) t = "'" + t;
   return t;
+}
+
+// ---------------------------------------------------------------------------
+// Ladestationen (Google Sheet der Ladeplanung, Blatt „Ladepunkte") für die App Bornfahrt. Gelesen und geschrieben
+// wird nach Spaltennamen und immer nur die einzelne Zelle: Christof kann gleichzeitig am PC im Blatt arbeiten.
+// ---------------------------------------------------------------------------
+
+/** Steht auch öffentlich in obitusde/ladeplanung; der Zugriff bleibt an Christofs Konto gebunden. */
+const STATIONEN_SHEET_ID = '1t7mFq1DEODDg_8TQ3rWCGfjkNyJXm0jL5kZSI2AWeaE';
+const STATIONEN_BLATT = 'Ladepunkte';
+const STATIONEN_GELOESCHT = 'Gelöscht';
+const STATIONEN_LEISTUNGEN = [['50 kW', 50], ['75 kW', 75], ['ab 100 kW', 100]];
+/** So viele neue Zeilen je Aufruf ergänzen (jede braucht einige Sekunden). */
+const STATIONEN_ERGAENZEN_MAX = 3;
+const STATION_DOPPELT_M = 25;
+const STATION_NAHE_M = 300;
+const STATION_FEHLER = 'nicht auflösbar';
+const STATION_BETREIBER = [
+  ['enbw', 'EnBW'], ['ionity', 'Ionity'], ['tesla', 'Tesla'], ['amag', 'AMAG'], ['porsche', 'Porsche'],
+  ['fastned', 'Fastned'], ['allego', 'Allego'], ['aral', 'Aral pulse'], ['shell', 'Shell Recharge'],
+  ['gofast', 'GOFAST'], ['swisscharge', 'Swisscharge'], ['electra', 'Electra'], ['atlante', 'Atlante'],
+  ['free to x', 'Free To X'], ['ewiva', 'Ewiva'], ['be charge', 'Be Charge'], ['e.on', 'E.ON'],
+  ['totalenergies', 'TotalEnergies'], ['lidl', 'Lidl'], ['kaufland', 'Kaufland'], ['ewe go', 'EWE Go'], ['migrol', 'Migrol'],
+];
+
+function stationenAktion_(aktion, anfrage) {
+  const datei = SpreadsheetApp.openById(STATIONEN_SHEET_ID);
+  const blatt = datei.getSheetByName(STATIONEN_BLATT);
+  if (!blatt) throw new Error('Blatt „' + STATIONEN_BLATT + '" fehlt');
+  const id = String(anfrage.id || '');
+  const werte = anfrage.werte || {};
+  let neueId;
+  if (aktion === 'stationen') stationenErgaenzen_(datei, blatt);
+  else if (aktion === 'stationNeu') {
+    const e = stationNeu_(datei, blatt, werte, !!anfrage.trotzdem);
+    if (e.nahe) return { ok: false, version: VERSION, fehler: 'Schon in der Liste: ' + e.nahe.name, nahe: e.nahe };
+    neueId = e.id;
+  } else if (aktion === 'stationAendern') stationAendern_(blatt, id, werte);
+  else if (aktion === 'stationLoeschen') stationLoeschen_(datei, blatt, id);
+  else return { ok: false, version: VERSION, fehler: 'Unbekannte Aktion: ' + aktion };
+  SpreadsheetApp.flush();
+  return { ok: true, version: VERSION, id: neueId || id, stationen: stationenLesen_(blatt) };
+}
+
+/** Alle Zellen mit Zugriff nach Spaltennamen; [zeile] ist die Zeile im Blatt. */
+function stationenTabelle_(blatt) {
+  const alle = blatt.getDataRange().getValues();
+  const kopf = (alle[0] || []).map(function (k) { return String(k).trim(); });
+  if (kopf.indexOf('id') < 0 || kopf.indexOf('Lat') < 0) throw new Error('Kopfzeile im Blatt „' + STATIONEN_BLATT + '" nicht erkannt');
+  return {
+    kopf: kopf,
+    zeilen: alle.slice(1).map(function (z, i) {
+      return { zeile: i + 2, roh: z, wert: function (name) { const k = kopf.indexOf(name); return k < 0 ? '' : z[k]; } };
+    }),
+  };
+}
+
+function stationZahl_(wert) {
+  if (wert === '' || wert === null || wert === undefined) return null;
+  const n = Number(String(wert).replace(',', '.'));
+  return isFinite(n) ? n : null;
+}
+function stationJa_(wert) { return ['', 'nein', '0', 'false'].indexOf(String(wert).trim().toLowerCase()) < 0; }
+
+function stationenLesen_(blatt) {
+  const liste = [];
+  stationenTabelle_(blatt).zeilen.forEach(function (z) {
+    const id = String(z.wert('id')).trim();
+    const lat = stationZahl_(z.wert('Lat')), lon = stationZahl_(z.wert('Lon'));
+    if (!id || lat === null || lon === null) return;
+    const s = {
+      id: id, name: String(z.wert('Name')).trim(), adresse: String(z.wert('Adresse')).trim(), lat: lat, lon: lon,
+      betreiber: String(z.wert('Betreiber')).trim(), kw: stationZahl_(z.wert('kW')), anzahl: stationZahl_(z.wert('Anzahl')),
+      notiz: String(z.wert('Notiz')).trim(), richtung: String(z.wert('Richtung')).trim(),
+    };
+    const l = STATIONEN_LEISTUNGEN.filter(function (p) { return stationJa_(z.wert(p[0])); }).map(function (p) { return p[1]; });
+    if (l.length) s.leistungen = l;
+    if (stationJa_(z.wert('Ausgeblendet'))) s.ausgeblendet = true;
+    liste.push(s);
+  });
+  return liste;
+}
+
+/** Eine Zelle nach Spaltennamen schreiben; fehlt die Spalte, kommt sie rechts dazu. */
+function stationZelle_(blatt, zeile, name, wert) {
+  const kopf = blatt.getRange(1, 1, 1, blatt.getLastColumn()).getValues()[0].map(function (k) { return String(k).trim(); });
+  let spalte = kopf.indexOf(name) + 1;
+  if (!spalte) {
+    if (wert === '') return;
+    spalte = kopf.length + 1;
+    if (blatt.getMaxColumns() < spalte) blatt.insertColumnsAfter(kopf.length, 1);
+    blatt.getRange(1, spalte).setValue(name);
+  }
+  blatt.getRange(zeile, spalte).setValue(wert);
+}
+
+/** Eingaben der App → { Spalte: Wert }; nur was in [w] vorkommt. */
+function stationWerte_(w) {
+  const aus = {};
+  const text = function (feld, spalte, max) {
+    if (w[feld] === undefined) return;
+    let t = String(w[feld] === null ? '' : w[feld]).trim().slice(0, max);
+    if (/^[=+\-@]/.test(t)) t = "'" + t;
+    aus[spalte] = t;
+  };
+  const zahl = function (feld, spalte, max) {
+    if (w[feld] === undefined) return;
+    const n = stationZahl_(w[feld]);
+    if (n !== null && !(n > 0 && n <= max)) throw new Error(spalte + ' ungültig');
+    aus[spalte] = n === null ? '' : Math.round(n);
+  };
+  text('name', 'Name', 120); text('notiz', 'Notiz', 500); text('betreiber', 'Betreiber', 60); text('adresse', 'Adresse', 200);
+  zahl('kw', 'kW', 1000); zahl('anzahl', 'Anzahl', 99);
+  if (Array.isArray(w.leistungen)) {
+    STATIONEN_LEISTUNGEN.forEach(function (p) { aus[p[0]] = w.leistungen.map(Number).indexOf(p[1]) >= 0 ? 'ja' : ''; });
+  }
+  if (w.ausgeblendet !== undefined) aus.Ausgeblendet = w.ausgeblendet ? 'ja' : '';
+  return aus;
+}
+
+function stationBetreiber_(name) {
+  const n = String(name || '').toLowerCase();
+  const treffer = STATION_BETREIBER.find(function (b) { return n.indexOf(b[0]) >= 0; });
+  return treffer ? treffer[1] : '';
+}
+
+/** Nächste freie id; auch die gelöschter Stationen werden nicht neu vergeben. */
+function stationNeueId_(datei, tabelle) {
+  let hoechste = 0;
+  const zaehle = function (id) { const m = String(id).trim().match(/^p(\d+)$/); if (m) hoechste = Math.max(hoechste, Number(m[1])); };
+  tabelle.zeilen.forEach(function (z) { zaehle(z.wert('id')); });
+  const archiv = datei.getSheetByName(STATIONEN_GELOESCHT);
+  if (archiv && archiv.getLastRow() > 1) {
+    const werte = archiv.getDataRange().getValues();
+    const sp = Math.max(0, werte[0].indexOf('id'));
+    werte.slice(1).forEach(function (z) { zaehle(z[sp]); });
+  }
+  return 'p' + String(hoechste + 1).padStart(3, '0');
+}
+
+function stationZeile_(tabelle, id) {
+  const z = /^p\d{1,5}$/.test(id) ? tabelle.zeilen.find(function (x) { return String(x.wert('id')).trim() === id; }) : null;
+  if (!z) throw new Error('Station nicht gefunden');
+  return z;
+}
+
+/** Neue Station mit Position aus der App; { nahe } statt { id }, wenn dort schon eine steht. */
+function stationNeu_(datei, blatt, w, trotzdem) {
+  const lat = stationZahl_(w.lat), lon = stationZahl_(w.lon);
+  if (lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new Error('Position fehlt');
+  const tabelle = stationenTabelle_(blatt);
+  let nahe = null;
+  tabelle.zeilen.forEach(function (z) {
+    const a = stationZahl_(z.wert('Lat')), o = stationZahl_(z.wert('Lon'));
+    if (a === null || o === null) return;
+    const m = Math.round(haversineM_(a, o, lat, lon));
+    if (!nahe || m < nahe.meter) nahe = { id: String(z.wert('id')).trim(), name: String(z.wert('Name')).trim(), meter: m };
+  });
+  if (nahe && (nahe.meter <= STATION_DOPPELT_M || (nahe.meter <= STATION_NAHE_M && !trotzdem))) return { nahe: nahe };
+  const werte = stationWerte_(w);
+  if (!werte.Adresse) { const r = rueckwaerts_(lat, lon); if (r) werte.Adresse = alsText_(r.adresse); }
+  if (!werte.Name) werte.Name = 'Ladestation';
+  if (!werte.Betreiber) werte.Betreiber = stationBetreiber_(w.name);
+  werte.id = stationNeueId_(datei, tabelle);
+  werte['Maps-Link'] = 'https://www.google.com/maps/search/?api=1&query=' + lat.toFixed(6) + '%2C' + lon.toFixed(6);
+  werte.Lat = Math.round(lat * 1e6) / 1e6;
+  werte.Lon = Math.round(lon * 1e6) / 1e6;
+  werte.Richtung = 'beide';
+  blatt.appendRow(tabelle.kopf.map(function (k) { return werte[k] === undefined ? '' : werte[k]; }));
+  // Spalten, die es im Blatt noch nicht gibt (Leistungen), kommen einzeln dazu.
+  const zeile = blatt.getLastRow();
+  Object.keys(werte).forEach(function (k) { if (tabelle.kopf.indexOf(k) < 0) stationZelle_(blatt, zeile, k, werte[k]); });
+  return { id: werte.id };
+}
+
+function stationAendern_(blatt, id, w) {
+  const z = stationZeile_(stationenTabelle_(blatt), id);
+  const werte = stationWerte_(w);
+  Object.keys(werte).forEach(function (k) { stationZelle_(blatt, z.zeile, k, werte[k]); });
+}
+
+/** Verschiebt die Zeile ins Blatt „Gelöscht" (wie die Ladeplanung), von dort lässt sie sich zurückkopieren. */
+function stationLoeschen_(datei, blatt, id) {
+  const tabelle = stationenTabelle_(blatt);
+  const z = stationZeile_(tabelle, id);
+  let archiv = datei.getSheetByName(STATIONEN_GELOESCHT);
+  if (!archiv) {
+    archiv = datei.insertSheet(STATIONEN_GELOESCHT);
+    archiv.appendRow(tabelle.kopf.concat(['gelöscht am']));
+  }
+  const kopf = archiv.getDataRange().getValues()[0].map(function (k) { return String(k).trim(); });
+  tabelle.kopf.forEach(function (k) {
+    if (!k || kopf.indexOf(k) >= 0) return;
+    kopf.push(k);
+    if (archiv.getMaxColumns() < kopf.length) archiv.insertColumnsAfter(kopf.length - 1, 1);
+    archiv.getRange(1, kopf.length).setValue(k);
+  });
+  archiv.appendRow(kopf.map(function (k) { return k === 'gelöscht am' ? new Date() : z.wert(k); }));
+  blatt.deleteRow(z.zeile);
+}
+
+/** Zeilen, in denen am PC nur Maps-Link (und Notiz) steht: id, Position, Name, Adresse und Betreiber ergänzen. */
+function stationenErgaenzen_(datei, blatt) {
+  let offen = STATIONEN_ERGAENZEN_MAX;
+  const ids = [];
+  stationenTabelle_(blatt).zeilen.forEach(function (z) {
+    if (offen <= 0) return;
+    const link = String(z.wert('Maps-Link')).trim();
+    const ohneOrt = stationZahl_(z.wert('Lat')) === null || stationZahl_(z.wert('Lon')) === null;
+    const status = String(z.wert('Status')).trim();
+    if (ohneOrt ? (!linkAusText_(link) || status === STATION_FEHLER + ': ' + link) : String(z.wert('id')).trim()) return;
+    offen--;
+    const setze = function (spalte, wert) { if (wert !== '' && wert !== null && String(z.wert(spalte)).trim() === '') stationZelle_(blatt, z.zeile, spalte, wert); };
+    if (ohneOrt) {
+      const r = sicherAufloesen_(link);
+      if (!r.ok || r.lat === null || r.nurName) {
+        // Mit dem Link im Status: erst nach einer Korrektur des Links wird es nochmal versucht.
+        stationZelle_(blatt, z.zeile, 'Status', STATION_FEHLER + ': ' + link);
+        return;
+      }
+      stationZelle_(blatt, z.zeile, 'Lat', Math.round(r.lat * 1e6) / 1e6);
+      stationZelle_(blatt, z.zeile, 'Lon', Math.round(r.lon * 1e6) / 1e6);
+      const name = String(r.name || '').split(',')[0].trim() || 'Ladestation';
+      setze('Name', alsText_(r.ort && name.indexOf(r.ort) < 0 ? name + ' ' + r.ort : name));
+      setze('Adresse', alsText_(r.adresse));
+      setze('Betreiber', stationBetreiber_(z.wert('Name') || name));
+      setze('Richtung', 'beide');
+      if (status) stationZelle_(blatt, z.zeile, 'Status', '');
+    }
+    if (!String(z.wert('id')).trim()) {
+      const id = stationNeueId_(datei, stationenTabelle_(blatt));
+      stationZelle_(blatt, z.zeile, 'id', id);
+      ids.push(id);
+    }
+  });
+  return ids;
 }
