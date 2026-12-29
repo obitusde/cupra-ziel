@@ -29,7 +29,9 @@ const punkte = neuesBlatt('Ladepunkte', [KOPF.slice(),
 const blaetter = [punkte, neuesBlatt('Gelöscht', [['id', 'Name', 'gelöscht am'], ['p012', 'alt', 'x']])];
 const datei = { getSheetByName: n => blaetter.find(b => b.name === n) || null, insertSheet(n) { const b = neuesBlatt(n, []); blaetter.push(b); return b; } };
 const SpreadsheetApp = { openById: () => datei, flush() {} };
-const PropertiesService = { getScriptProperties: () => ({ getProperty: k => (k === 'SCHLUESSEL' ? 'S' : null) }) };
+const ablage = { SCHLUESSEL: 'S', STATIONEN_PRUEFUNG: '2026-12-29' };
+const eigenschaften = { getProperty: k => ablage[k] || null, setProperty(k, v) { ablage[k] = v; } };
+const PropertiesService = { getScriptProperties: () => eigenschaften };
 const LockService = { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) };
 const ContentService = { createTextOutput: t => ({ text: t, setMimeType() { return this; } }), MimeType: { JSON: 'json' } };
 const Maps = { newGeocoder: () => ({ setLanguage() { return this; }, reverseGeocode: (lat, lon) => ({ status: 'OK', results: [{
@@ -82,6 +84,19 @@ const e = post('stationen');
 const pc = e.stationen.find(x => x.notiz === 'Aldi');
 pruefe(pc && pc.id === 'p015' && pc.name === 'EnBW Ladestation Haiger' && pc.betreiber === 'EnBW' && Math.abs(pc.lat - 50.7001) < 1e-6, 'PC-Zeile nur mit Link wird ergänzt');
 pruefe(e.stationen.length === 4 && z2.filter(Boolean).length === 1, 'Zeilen ohne Maps-Link bleiben unberührt');
+
+// Einmalige Prüfung der Bestandsliste.
+const zeile = (id, kw, anzahl, adresse) => { const z = leer(); z[0] = id; z[5] = kw; z[6] = anzahl; z[10] = adresse; z[11] = 48; z[12] = 8; punkte.zeilen.push(z); return punkte.zeilen.length; };
+const n11 = zeile('p011', '', 3, 'HX74+58 Appenweier, Deutschland'), n28 = zeile('p028', 200, 24, 'A'), n27 = zeile('p027', 155, 7, 'B'), n25 = zeile('p025', 75, 2, 'C');
+post('stationAendern', { id: 'p025', werte: { leistungen: [50] } });
+delete ablage.STATIONEN_PRUEFUNG;
+const g = post('stationen').stationen;
+const st = id => g.find(x => x.id === id);
+pruefe(st('p011').kw === 150 && st('p011').anzahl === 3 && st('p011').leistungen.join() === '50,75,100' && /Renchtal West/.test(st('p011').adresse), 'Prüfung: Lücken gefüllt');
+pruefe(st('p028').kw === 400 && st('p028').adresse === 'A', 'Prüfung: überholter Wert ersetzt');
+pruefe(st('p027').kw === 155 && st('p027').anzahl === 10 && st('p025').leistungen.join() === '50', 'Prüfung: eigene Änderungen bleiben');
+post('stationAendern', { id: 'p028', werte: { kw: 200 } });
+pruefe(post('stationen').stationen.find(x => x.id === 'p028').kw === 200, 'Prüfung: läuft nur einmal');
 
 console.log(fehler ? '\n' + fehler + ' Fehler' : '\nAlle Tests bestanden');
 process.exit(fehler ? 1 : 0);

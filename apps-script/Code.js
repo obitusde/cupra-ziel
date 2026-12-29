@@ -1,6 +1,6 @@
 /**
  * Cupra-Ziel — Apps Script (Web-Dienst)
- * Version 0.7.0 (29.12.2026)
+ * Version 0.7.1 (29.12.2026)
  *
  * Nimmt einen geteilten Google-Maps-Link (oder Text mit Link) entgegen, löst ihn auf
  * und liefert Name, Koordinaten und eine Adresse, die in die Suche der myCupra-App passt.
@@ -46,8 +46,9 @@
  *          wird nicht mehr abgefragt (lieferte ohne Standort die Mitte der USA)
  *   0.7.0  Ladestationen lesen und ändern (Christof 29.12.2026: „alles in sheets lassen aber App soll darauf vollen
  *          Zugriff haben auch modifizieren"). Eine am PC angelegte Zeile nur mit Maps-Link wird beim Lesen ergänzt
+ *   0.7.1  Bestand geprüft und vervollständigt (kW, Anzahl, 50/75/ab 100 kW, Adressen statt Plus Codes), einmalig
  */
-const VERSION = '0.7.0';
+const VERSION = '0.7.1';
 const WEBHOOK_MUSTER = /^https:\/\/trigger\.macrodroid\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9_-]+$/;
 const ZIEL_MAX = 300;
 const FAV_SPALTEN = ['id', 'Name', 'Adresse', 'Lat', 'Lon', 'Reihenfolge', 'Angelegt'];
@@ -612,7 +613,7 @@ function stationenAktion_(aktion, anfrage) {
   const id = String(anfrage.id || '');
   const werte = anfrage.werte || {};
   let neueId;
-  if (aktion === 'stationen') stationenErgaenzen_(datei, blatt);
+  if (aktion === 'stationen') { stationenPruefungEintragen_(blatt); stationenErgaenzen_(datei, blatt); }
   else if (aktion === 'stationNeu') {
     const e = stationNeu_(datei, blatt, werte, !!anfrage.trotzdem);
     if (e.nahe) return { ok: false, version: VERSION, fehler: 'Schon in der Liste: ' + e.nahe.name, nahe: e.nahe };
@@ -779,6 +780,132 @@ function stationLoeschen_(datei, blatt, id) {
   });
   archiv.appendRow(kopf.map(function (k) { return k === 'gelöscht am' ? new Date() : z.wert(k); }));
   blatt.deleteRow(z.zeile);
+}
+
+/**
+ * Prüfung aller Stationen am 29.12.2026: Ladesäulenregister der Bundesnetzagentur (Stand 08.12.2026), BFE
+ * (ich-tanke-strom.ch), TomTom und die Tesla-Standortseiten. Je Spalte [bisher, geprüft]. Geschrieben wird nur, wenn in der
+ * Zelle noch der bisherige Wert steht oder sie leer ist; Leistungen nur, wenn noch keine eingetragen sind.
+ */
+const STATIONEN_PRUEFUNG_STAND = '2026-12-29';
+const STATIONEN_PRUEFUNG = {
+  p001: { leistungen: [50] },
+  p002: { leistungen: [50] },
+  p004: { leistungen: [100] },
+  p005: { leistungen: [100] },
+  p006: { leistungen: [100], kW: [150, 400] },
+  p007: { leistungen: [100], kW: [180, 400] },
+  p008: { leistungen: [100] },
+  p009: { leistungen: [100] },
+  p010: { leistungen: [100] },
+  p011: { leistungen: [50, 75, 100], kW: ['', 150], Adresse: ['HX74+58 Appenweier, Deutschland', 'Raststätte Renchtal West, 77767 Appenweier, Deutschland'] },
+  p012: { leistungen: [50, 75, 100], kW: ['', 150], Anzahl: [2, 3] },
+  p013: { leistungen: [100], kW: [150, 300] },
+  p014: { leistungen: [100] },
+  p015: { leistungen: [100] },
+  p016: { leistungen: [50, 100], kW: ['', 300] },
+  p017: { leistungen: [100], kW: [150, 300] },
+  p018: { leistungen: [100] },
+  p019: { leistungen: [100], kW: [150, 300], Anzahl: [4, 6] },
+  p022: { leistungen: [100] },
+  p023: { leistungen: [50, 100], Adresse: ['JHV2+5W, 64653 Lorsch, Deutschland', 'Raststätte Lorsch West, 64653 Lorsch, Deutschland'] },
+  p024: { leistungen: [100] },
+  p025: { leistungen: [75] },
+  p026: { leistungen: [100], Anzahl: [4, 6] },
+  p027: { leistungen: [100], kW: [150, 400], Anzahl: [7, 10] },
+  p028: { leistungen: [100], kW: [200, 400] },
+  p029: { leistungen: [50, 100], kW: ['', 150] },
+  p030: { leistungen: [100], kW: [150, 300] },
+  p031: { leistungen: [50, 100], kW: ['', 300], Anzahl: ['', 3], Adresse: ['J9C7+48 Ehringshausen, Deutschland', 'Raststätte Katzenfurt Süd, 35630 Ehringshausen, Deutschland'] },
+  p033: { leistungen: [50, 100], kW: ['', 300], Anzahl: ['', 3] },
+  p036: { leistungen: [50, 75, 100], kW: ['', 150], Anzahl: ['', 3] },
+  p037: { leistungen: [50, 75, 100], kW: ['', 150], Anzahl: ['', 3], Adresse: ['8H8G+R9 Hockenheim, Deutschland', 'Raststätte Am Hockenheimring Ost, 68766 Hockenheim, Deutschland'] },
+  p038: { leistungen: [50, 100], kW: ['', 300], Anzahl: ['', 3] },
+  p039: { leistungen: [50, 75, 100] },
+  p040: { leistungen: [50, 75, 100], kW: ['', 150], Anzahl: ['', 3] },
+  p041: { leistungen: [50, 75, 100], kW: ['', 150], Anzahl: ['', 2] },
+  p042: { leistungen: [50, 75, 100] },
+  p043: { leistungen: [50, 100], kW: ['', 300], Anzahl: ['', 3], Adresse: ['M7QW+98 Herborn, Deutschland', 'Raststätte Dollenberg Ost, 35745 Herborn, Deutschland'] },
+  p044: { leistungen: [100] },
+  p045: { leistungen: [100], kW: ['', 250], Anzahl: ['', 12] },
+  p046: { leistungen: [100], kW: ['', 125], Anzahl: ['', 8] },
+  p047: { leistungen: [100], kW: ['', 250], Anzahl: ['', 12] },
+  p048: { leistungen: [100] },
+  p049: { leistungen: [100] },
+  p050: { leistungen: [100] },
+  p051: { leistungen: [100] },
+  p052: { leistungen: [100] },
+  p053: { leistungen: [100], kW: [150, 300] },
+  p054: { leistungen: [100], kW: [300, 320] },
+  p055: { leistungen: [100] },
+  p056: { leistungen: [100], kW: [200, 400] },
+  p058: { leistungen: [100] },
+  p059: { leistungen: [100] },
+  p060: { leistungen: [100] },
+  p061: { leistungen: [100] },
+  p062: { leistungen: [100] },
+  p063: { leistungen: [100] },
+  p064: { leistungen: [100] },
+  p065: { leistungen: [100] },
+  p066: { leistungen: [100] },
+  p067: { leistungen: [50], Anzahl: [7, 8] },
+  p068: { leistungen: [100] },
+  p069: { leistungen: [100], kW: [150, 300], Anzahl: [3, 4] },
+  p070: { leistungen: [100], kW: [75, 150] },
+  p071: { leistungen: [75] },
+  p072: { leistungen: [100], kW: [150, 300] },
+  p073: { leistungen: [100], Anzahl: [18, 20] },
+  p074: { leistungen: [100], kW: [150, 300] },
+  p075: { leistungen: [100] },
+  p076: { leistungen: [100] },
+  p077: { leistungen: [100] },
+  p078: { leistungen: [100] },
+  p079: { leistungen: [100] },
+  p080: { leistungen: [100] },
+  p081: { leistungen: [100] },
+  p082: { leistungen: [100] },
+  p083: { leistungen: [100] },
+  p084: { leistungen: [100] },
+  p085: { leistungen: [100] },
+  p086: { leistungen: [100] },
+  p087: { leistungen: [100] },
+  p088: { leistungen: [100] },
+  p089: { leistungen: [100] },
+  p090: { leistungen: [100] },
+  p091: { leistungen: [75] },
+  p092: { leistungen: [50, 100] },
+  p093: { leistungen: [100] },
+};
+
+/** Trägt die geprüften Angaben genau einmal ein. */
+function stationenPruefungEintragen_(blatt) {
+  const eig = PropertiesService.getScriptProperties();
+  if (eig.getProperty('STATIONEN_PRUEFUNG') === STATIONEN_PRUEFUNG_STAND) return;
+  const namen = STATIONEN_LEISTUNGEN.map(function (p) { return p[0]; });
+  // Fehlende Spalten einmal rechts anlegen, danach nur noch schreiben.
+  const kopf = stationenTabelle_(blatt).kopf;
+  namen.forEach(function (n) {
+    if (kopf.indexOf(n) >= 0) return;
+    kopf.push(n);
+    if (blatt.getMaxColumns() < kopf.length) blatt.insertColumnsAfter(kopf.length - 1, 1);
+    blatt.getRange(1, kopf.length).setValue(n);
+  });
+  stationenTabelle_(blatt).zeilen.forEach(function (z) {
+    const id = String(z.wert('id')).trim();
+    if (!Object.prototype.hasOwnProperty.call(STATIONEN_PRUEFUNG, id)) return;
+    const p = STATIONEN_PRUEFUNG[id];
+    const setze = function (spalte, wert) { blatt.getRange(z.zeile, kopf.indexOf(spalte) + 1).setValue(wert); };
+    ['kW', 'Anzahl', 'Adresse'].forEach(function (s) {
+      if (!p[s] || kopf.indexOf(s) < 0) return;
+      const jetzt = String(z.wert(s)).trim();
+      if (jetzt === '' || jetzt === String(p[s][0])) setze(s, p[s][1]);
+    });
+    if (!namen.some(function (n) { return stationJa_(z.wert(n)); })) {
+      STATIONEN_LEISTUNGEN.forEach(function (l) { if (p.leistungen.indexOf(l[1]) >= 0) setze(l[0], 'ja'); });
+    }
+  });
+  SpreadsheetApp.flush();
+  eig.setProperty('STATIONEN_PRUEFUNG', STATIONEN_PRUEFUNG_STAND);
 }
 
 /** Zeilen, in denen am PC nur Maps-Link (und Notiz) steht: id, Position, Name, Adresse und Betreiber ergänzen. */
