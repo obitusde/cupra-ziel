@@ -1,6 +1,6 @@
 # Cupra-Ziel — Projektstand für Claude
 
-**Stand 30.12.2026** · App (`index.html`) v0.6.0 · MacroDroid-Makro (`macrodroid/Cupra-v10.6.macro`) v10.6 · Apps Script (`apps-script/Code.js`) v0.8.0 · Action (`.github/workflows/apps-script.yml`) v1.0.1 · Service Worker (`sw.js`) v1.1.0
+**Stand 30.12.2026** · App (`index.html`) v0.6.0 · MacroDroid-Makro (`macrodroid/Cupra-v10.6.macro`) v10.6 · Apps Script (`apps-script/Code.js`) v0.9.0 · Action (`.github/workflows/apps-script.yml`) v1.0.1 · Service Worker (`sw.js`) v1.1.0
 
 ## 1. Nutzer und Arbeitsweise (unbedingt beachten)
 
@@ -50,6 +50,8 @@ Google Maps (Teilen) ──text/url──► PWA (GitHub Pages, index.html, shar
 - **Fahrtenbuch** (Android-App, privates Repo, seit v0.6.0, Christof 26.12.2026): „Ans Auto senden" öffnet beim Tippen zusätzlich `intent://ziel?name=…&lat=…&lon=…#Intent;scheme=fahrtenbuch;end` (`fahrtenbuchUrl`). Die App übernimmt das Ziel ohne Oberfläche und schließt sich sofort. Ohne Paket und ohne Rückfall-Adresse, damit ohne die App nichts passiert. Muss **vor** dem Webhook laufen, sonst stört es das Makro in myCupra.
 - **Ladeplanung** (gleicher Ursprung `obitusde.github.io`) liest denselben Webhook-Eintrag und hat seit App v0.33.0 „Ans Auto senden" in den Stationsdetails.
 
+- **Lader je Leistung (Script v0.9.0, 30.12.2026):** Spalte „Lader je kW“ („8×400, 2×50“), beim ersten Stationsaufruf einmalig gefüllt
+  (`STATIONEN_LADER`), danach nur noch von Christof oder Bornfahrt geändert; Feld `lader`.
 - **Neue Stationsliste (Script v0.8.0, 30.12.2026):** Beim ersten Stationsaufruf entsteht im Sheet „Ladestationen“ der Tab
   `Stationen` (Kopie von `Ladepunkte` mit Christofs Auswahl, Spalten `Strecke` und `km`); ab dann arbeitet Bornfahrt nur dort.
   `Ladepunkte` bleibt als Sicherung und gehört weiter der Ladeplanung-Webseite. Zurück: Tab `Stationen` löschen reicht nicht

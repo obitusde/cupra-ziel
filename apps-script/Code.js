@@ -1,6 +1,6 @@
 /**
  * Cupra-Ziel — Apps Script (Web-Dienst)
- * Version 0.8.0 (30.12.2026)
+ * Version 0.9.0 (30.12.2026)
  *
  * Nimmt einen geteilten Google-Maps-Link (oder Text mit Link) entgegen, löst ihn auf
  * und liefert Name, Koordinaten und eine Adresse, die in die Suche der myCupra-App passt.
@@ -49,8 +49,10 @@
  *   0.7.1  Bestand geprüft und vervollständigt (kW, Anzahl, 50/75/ab 100 kW, Adressen statt Plus Codes), einmalig
  *   0.8.0  Neue Stationsliste in eigenem Tab „Stationen", einmalig aus „Ladepunkte" (Christof 30.12.2026:
  *          „Neuen Tab anlegen")
+ *   0.9.0  Spalte „Lader je kW" (z. B. „8×400, 2×50"), einmalig gefüllt (Christof 30.12.2026: „nachsehen und
+ *          eintragen in tabelle. ist wichtig"); Lesen und Schreiben als Feld `lader` [[kW, Anzahl], …]
  */
-const VERSION = '0.8.0';
+const VERSION = '0.9.0';
 const WEBHOOK_MUSTER = /^https:\/\/trigger\.macrodroid\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9_-]+$/;
 const ZIEL_MAX = 300;
 const FAV_SPALTEN = ['id', 'Name', 'Adresse', 'Lat', 'Lon', 'Reihenfolge', 'Angelegt'];
@@ -595,6 +597,7 @@ const STATIONEN_SHEET_ID = '1t7mFq1DEODDg_8TQ3rWCGfjkNyJXm0jL5kZSI2AWeaE';
 const STATIONEN_ALT = 'Ladepunkte';
 const STATIONEN_BLATT = 'Stationen';
 const STATIONEN_GELOESCHT = 'Gelöscht';
+const LADER_SPALTE = 'Lader je kW';
 const STATIONEN_LEISTUNGEN = [['50 kW', 50], ['75 kW', 75], ['ab 100 kW', 100]];
 /** So viele neue Zeilen je Aufruf ergänzen (jede braucht einige Sekunden). */
 const STATIONEN_ERGAENZEN_MAX = 3;
@@ -692,6 +695,57 @@ const UMZUG_NEU = [
     lat: 49.769609, lon: 10.470231, richtung: 'beide', strecke: 'Neuenrade–Ingolstadt', km: 345, notiz: 'McDo, KFC, Burger King, Gasthof' },
 ];
 
+/**
+ * Lader je Leistung („Anzahl×kW", größte zuerst), geprüft 30.12.2026 mit Ladesäulenregister und BFE; Tesla: alle gleich.
+ * Was hier fehlt (AMAG, Tesla Martigny, Ewiva Ovada), trägt Bornfahrt nach, sobald TomTom es einzeln nennt.
+ */
+const STATIONEN_LADER = {
+  p104: '8×400, 2×175, 1×50', p105: '2×320, 2×128', p097: '2×320, 2×128', p054: '2×320, 2×128',
+  p107: '4×200', p055: '16×250', p049: '2×150', p048: '12×300',
+  p098: '12×350', p050: '4×300', p060: '4×400', p099: '4×300',
+  p056: '6×400, 6×200', p053: '2×300, 2×150', p100: '18×350', p091: '10×82',
+  p063: '12×150', p064: '10×150', p041: '2×150', p093: '6×300',
+  p019: '4×300, 2×150', p092: '2×150, 2×50', p062: '10×250', p095: '12×400',
+  p027: '4×400, 2×300, 4×150', p013: '8×300, 4×150', p039: '1×150, 1×75, 1×50', p096: '6×300',
+  p023: '2×300, 1×50', p028: '12×400, 12×200', p094: '2×150', p017: '20×300, 20×150',
+  p015: '20×300', p010: '2×300', p033: '2×300, 1×50', p016: '2×300, 1×50',
+  p046: '8×125', p065: '16×250', p044: '8×250', p101: '4×300',
+  p102: '4×300', p066: '16×150', p068: '8×400', p108: '16×250',
+  p071: '2×75', p109: '6×250', p070: '2×150', p110: '34×250',
+  p073: '20×300',
+};
+
+/** Legt die Spalte „Lader je kW" einmal an und füllt sie; danach gehört sie Christof. */
+function stationenLader_(blatt) {
+  if (stationenTabelle_(blatt).kopf.indexOf(LADER_SPALTE) >= 0) return;
+  const sperre = LockService.getScriptLock();
+  sperre.waitLock(30000);
+  try {
+    const t = stationenTabelle_(blatt);
+    if (t.kopf.indexOf(LADER_SPALTE) >= 0) return;
+    const spalte = t.kopf.length + 1;
+    if (blatt.getMaxColumns() < spalte) blatt.insertColumnsAfter(t.kopf.length, 1);
+    // In einem Schritt, damit nie eine halb gefüllte Spalte stehen bleibt.
+    blatt.getRange(1, spalte, t.zeilen.length + 1, 1).setValues([[LADER_SPALTE]].concat(t.zeilen.map(function (z) {
+      const id = String(z.wert('id')).trim();
+      const text = Object.prototype.hasOwnProperty.call(STATIONEN_LADER, id) ? STATIONEN_LADER[id] : '';
+      // Hat Christof die Anzahl geändert, gilt die alte Aufteilung nicht mehr.
+      const summe = laderAus_(text).reduce(function (s, l) { return s + l[1]; }, 0);
+      return [summe && stationZahl_(z.wert('Anzahl')) === summe ? text : ''];
+    })));
+    SpreadsheetApp.flush();
+  } finally { sperre.releaseLock(); }
+}
+
+/** „8×400, 2x50" → [[400, 8], [50, 2]], größte Leistung zuerst; Unlesbares fällt weg. */
+function laderAus_(text) {
+  const liste = [];
+  const muster = /(\d{1,3})\s*[x×*]\s*(\d{1,4})/gi;
+  let m;
+  while ((m = muster.exec(String(text))) !== null) if (Number(m[1]) > 0 && Number(m[2]) > 0) liste.push([Number(m[2]), Number(m[1])]);
+  return liste.sort(function (a, b) { return b[0] - a[0]; });
+}
+
 /** Legt den Tab „Stationen" einmal an. Erst unter vorläufigem Namen, damit ein Abbruch beim nächsten Mal neu beginnt. */
 function stationenUmzug_(datei) {
   if (datei.getSheetByName(STATIONEN_BLATT)) return;
@@ -755,6 +809,7 @@ function stationenAktion_(aktion, anfrage) {
   stationenUmzug_(datei);
   const blatt = datei.getSheetByName(STATIONEN_BLATT);
   if (!blatt) throw new Error('Blatt „' + STATIONEN_BLATT + '" fehlt');
+  stationenLader_(blatt);
   const id = String(anfrage.id || '');
   const werte = anfrage.werte || {};
   let neueId;
@@ -803,6 +858,8 @@ function stationenLesen_(blatt) {
     };
     const l = STATIONEN_LEISTUNGEN.filter(function (p) { return stationJa_(z.wert(p[0])); }).map(function (p) { return p[1]; });
     if (l.length) s.leistungen = l;
+    const lader = laderAus_(z.wert(LADER_SPALTE));
+    if (lader.length) s.lader = lader;
     if (stationJa_(z.wert('Ausgeblendet'))) s.ausgeblendet = true;
     liste.push(s);
   });
@@ -841,6 +898,11 @@ function stationWerte_(w) {
   zahl('kw', 'kW', 1000); zahl('anzahl', 'Anzahl', 99);
   if (Array.isArray(w.leistungen)) {
     STATIONEN_LEISTUNGEN.forEach(function (p) { aus[p[0]] = w.leistungen.map(Number).indexOf(p[1]) >= 0 ? 'ja' : ''; });
+  }
+  // Von der App als [[kW, Anzahl], …].
+  if (Array.isArray(w.lader)) {
+    aus[LADER_SPALTE] = laderAus_(w.lader.slice(0, 8).map(function (l) { return Array.isArray(l) ? Math.round(l[1]) + '×' + Math.round(l[0]) : ''; }).join(', '))
+      .map(function (l) { return l[1] + '×' + l[0]; }).join(', ');
   }
   if (w.ausgeblendet !== undefined) aus.Ausgeblendet = w.ausgeblendet ? 'ja' : '';
   return aus;

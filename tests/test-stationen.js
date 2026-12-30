@@ -1,4 +1,4 @@
-// Tests für die Ladestationen in apps-script/Code.js (v0.8.0) mit nachgebautem Sheet. Aufruf: node tests/test-stationen.js
+// Tests für die Ladestationen in apps-script/Code.js (v0.9.0) mit nachgebautem Sheet. Aufruf: node tests/test-stationen.js
 const fs = require('fs');
 const path = require('path');
 const quelle = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.js'), 'utf8');
@@ -25,6 +25,7 @@ function neuesBlatt(name, zeilen) {
           } return 0; });
           zeilen.splice(r - 1, nr, ...teil);
         },
+        setValues(w) { w.forEach((z, i) => z.forEach((x, j) => { const ziel = zeilen[r - 1 + i]; while (ziel.length < c + j) ziel.push(''); ziel[c - 1 + j] = rein(x); })); },
         setValue(w) { while (zeilen[r - 1].length < c) zeilen[r - 1].push(''); zeilen[r - 1][c - 1] = rein(w); },
       };
     },
@@ -118,6 +119,14 @@ pruefe(dazu.length === 16 && new Set(u.stationen.map(x => x.id)).size === u.stat
 pruefe(dazu.every(x => x.leistungen.join() === '100' && x.adresse && x.betreiber) && dazu.some(x => x.richtung === 'hin') && dazu.some(x => x.richtung === 'rueck'), 'Umzug: neue vollständig');
 const k = neuer.zeilen[0];
 pruefe(!k.includes('Straße') && !k.includes('Status') && k.includes('Favorit') && k.includes('Strecke') && k.includes('km'), 'Umzug: Spalten');
+const lk = neuer.zeilen[0].indexOf('Lader je kW');
+pruefe(lk >= 0 && neuer.zeilen.every((z, n) => !n || typeof z[lk] === 'string'), 'Lader: Spalte angelegt');
+const lad = w => post('stationAendern', { id: 'p007', werte: w }).stationen.find(x => x.id === 'p007').lader;
+pruefe(JSON.stringify(lad({ lader: [[50, 2], [300, 4]] })) === '[[300,4],[50,2]]', 'Lader: von der App, größte Leistung zuerst');
+pruefe(neuer.zeilen.find(z => z[0] === 'p007')[lk] === '4×300, 2×50', 'Lader: lesbar im Sheet');
+neuer.zeilen.find(z => z[0] === 'p007')[lk] = '1x150 ; 2 X 50 kW';
+pruefe(JSON.stringify(lad({ notiz: 'n' })) === '[[150,1],[50,2]]', 'Lader: von Hand anders geschrieben, bleibt stehen');
+pruefe(lad({ lader: [] }) === undefined && lad({ lader: ['Unsinn', [0, 3]] }) === undefined, 'Lader: leer und Unsinn');
 pruefe(post('stationen').stationen.length === u.stationen.length && blaetter.filter(b => /^Stationen/.test(b.name)).length === 1, 'Umzug: nur einmal');
 
 console.log(fehler ? '\n' + fehler + ' Fehler' : '\nAlle Tests bestanden');
