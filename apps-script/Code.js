@@ -1,6 +1,6 @@
 /**
  * Cupra-Ziel — Apps Script (Web-Dienst)
- * Version 0.7.1 (29.12.2026)
+ * Version 0.8.0 (30.12.2026)
  *
  * Nimmt einen geteilten Google-Maps-Link (oder Text mit Link) entgegen, löst ihn auf
  * und liefert Name, Koordinaten und eine Adresse, die in die Suche der myCupra-App passt.
@@ -47,8 +47,10 @@
  *   0.7.0  Ladestationen lesen und ändern (Christof 29.12.2026: „alles in sheets lassen aber App soll darauf vollen
  *          Zugriff haben auch modifizieren"). Eine am PC angelegte Zeile nur mit Maps-Link wird beim Lesen ergänzt
  *   0.7.1  Bestand geprüft und vervollständigt (kW, Anzahl, 50/75/ab 100 kW, Adressen statt Plus Codes), einmalig
+ *   0.8.0  Neue Stationsliste in eigenem Tab „Stationen", einmalig aus „Ladepunkte" (Christof 30.12.2026:
+ *          „Neuen Tab anlegen")
  */
-const VERSION = '0.7.1';
+const VERSION = '0.8.0';
 const WEBHOOK_MUSTER = /^https:\/\/trigger\.macrodroid\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9_-]+$/;
 const ZIEL_MAX = 300;
 const FAV_SPALTEN = ['id', 'Name', 'Adresse', 'Lat', 'Lon', 'Reihenfolge', 'Angelegt'];
@@ -584,13 +586,14 @@ function alsText_(wert) {
 }
 
 // ---------------------------------------------------------------------------
-// Ladestationen (Google Sheet der Ladeplanung, Blatt „Ladepunkte") für die App Bornfahrt. Gelesen und geschrieben
+// Ladestationen (Google Sheet der Ladeplanung, Blatt „Stationen") für die App Bornfahrt. Gelesen und geschrieben
 // wird nach Spaltennamen und immer nur die einzelne Zelle: Christof kann gleichzeitig am PC im Blatt arbeiten.
 // ---------------------------------------------------------------------------
 
 /** Steht auch öffentlich in obitusde/ladeplanung; der Zugriff bleibt an Christofs Konto gebunden. */
 const STATIONEN_SHEET_ID = '1t7mFq1DEODDg_8TQ3rWCGfjkNyJXm0jL5kZSI2AWeaE';
-const STATIONEN_BLATT = 'Ladepunkte';
+const STATIONEN_ALT = 'Ladepunkte';
+const STATIONEN_BLATT = 'Stationen';
 const STATIONEN_GELOESCHT = 'Gelöscht';
 const STATIONEN_LEISTUNGEN = [['50 kW', 50], ['75 kW', 75], ['ab 100 kW', 100]];
 /** So viele neue Zeilen je Aufruf ergänzen (jede braucht einige Sekunden). */
@@ -606,14 +609,156 @@ const STATION_BETREIBER = [
   ['totalenergies', 'TotalEnergies'], ['lidl', 'Lidl'], ['kaufland', 'Kaufland'], ['ewe go', 'EWE Go'], ['migrol', 'Migrol'],
 ];
 
+// Christofs Auswahl vom 30.12.2026, Strecke für Strecke. Einmalig entsteht daraus der Tab „Stationen" als Kopie von
+// „Ladepunkte" (der bleibt als Sicherung und gehört weiter der Ladeplanung-Webseite).
+/** Diese Stationen kommen nicht mit. */
+const UMZUG_RAUS = ['p001', 'p002', 'p011', 'p012', 'p014', 'p018', 'p025', 'p026', 'p029', 'p030', 'p031', 'p036', 'p037', 'p038', 'p040', 'p042', 'p043', 'p045', 'p047', 'p051', 'p052', 'p059', 'p061', 'p067', 'p069', 'p072', 'p074', 'p075', 'p076', 'p077', 'p078', 'p079', 'p080', 'p081', 'p082', 'p083', 'p084', 'p085', 'p086', 'p087', 'p088', 'p089', 'p090', 'p058', 'p024'];
+/** id: [Strecke, km, Notiz bisher, Notiz neu]; die Notiz wird nur ersetzt, wenn sie noch wie bisher lautet. */
+const UMZUG_BLEIBT = {
+  p022: ['Morges–Neuenrade', 9, 'Coop Restaurant', 'Coop-Restaurant, Kebab, McDo, Einkaufszentrum, Jumbo'],
+  p091: ['Morges–Neuenrade', 56, 'Raststätte, Migros Partner', 'Raststätte, Migros Partner, McDo'],
+  p006: ['Morges–Neuenrade', 110, 'Migrolino. Graue Lader auch Amag.', 'Migrolino, Migros mit Restaurant, Bistro. Graue Lader auch Amag'],
+  p063: ['Morges–Neuenrade', 137, '2 Restaurants, Coop', '2 Restaurants, Café, Coop'],
+  p007: ['Morges–Neuenrade', 140],
+  p064: ['Morges–Neuenrade', 162, 'Mövenpick Restaurant', 'Mövenpick Restaurant, Aldi, McDo, Subway'],
+  p008: ['Morges–Neuenrade', 165, 'Coop Pronto, Aldi, Sitzgelegenheit', 'Coop Pronto, Aldi, Migros Restaurant, Sitzgelegenheit'],
+  p005: ['Morges–Neuenrade', 187],
+  p041: ['Morges–Neuenrade', 205, 'Raststätte Grenze', 'Raststätte Grenze, McDo, Lidl, Aldi'],
+  p093: ['Morges–Neuenrade', 205, 'Aldi, McDo, Lidl. Noch andere Stationen nah', 'Aldi, Lidl, McDo, Grill. Weitere Stationen nah'],
+  p019: ['Morges–Neuenrade', 206],
+  p092: ['Morges–Neuenrade', 233, 'Aldi. 2x50, 2x150', 'Aldi, Gasthof. 2x50, 2x150'],
+  p062: ['Morges–Neuenrade', 288],
+  p027: ['Morges–Neuenrade', 369, 'Aldi, Kebab', 'Aldi, Kebab, Bäckerei, Bauhaus'],
+  p013: ['Morges–Neuenrade', 393, 'McDo, Grill', 'McDo, Grill, Kaufland, dm'],
+  p039: ['Morges–Neuenrade', 435, 'Raststätte. 1x150, 1x75, 1x50 kwh', 'Raststätte, Burger King. 1x150, 1x75, 1x50 kW'],
+  p023: ['Morges–Neuenrade', 468],
+  p028: ['Morges–Neuenrade', 472, 'McDo, KFC, China Imbiss, US Restaurant', 'McDo, KFC, China Imbiss, US Restaurant, Bäckerei, Baumarkt'],
+  p094: ['Morges–Neuenrade', 472, 'McDo', 'McDo, KFC, Pizza Hut, Bäckerei'],
+  p017: ['Morges–Neuenrade', 526, 'Lidl, DM, Globus', 'Globus, Lidl, Aldi, dm, Café'],
+  p015: ['Morges–Neuenrade', 579, 'Bäckerei, Rewe', 'Bäckerei, Rewe, Aldi, dm'],
+  p010: ['Morges–Neuenrade', 626, 'Tankstelle, Pommesbude, Shell', 'Tankstelle, Pommesbude, Shell, Bäckerei'],
+  p033: ['Morges–Neuenrade', 648, 'Raststätte', 'Raststätte, Burger King, Nordsee, Café'],
+  p016: ['Morges–Neuenrade', 649, 'Raststätte', 'Raststätte, Café'],
+  p004: ['Morges–Ingolstadt', 247, 'Nichts', 'Lidl, TopCC, Café, Restaurant'],
+  p054: ['Morges–Ingolstadt', 296, 'McDo, Migrolino', 'McDo, Migrolino, Subway, Aldi'],
+  p055: ['Morges–Ingolstadt', 302],
+  p049: ['Morges–Ingolstadt', 367, 'McDo', 'McDo, Imbiss, Bäckerei'],
+  p048: ['Morges–Ingolstadt', 393, 'HOFGUT FARNY', 'Restaurant Hofgut Farny'],
+  p050: ['Morges–Ingolstadt', 422, 'Bäckereiy Edeka', 'Bäckerei, Edeka'],
+  p060: ['Morges–Ingolstadt', 440, 'McDo', 'McDo, McCafé'],
+  p056: ['Morges–Ingolstadt', 530, 'Hornbach, Steakhaus, Burger King (weiter)', 'Steakhaus, Burger King (weiter), Hornbach'],
+  p053: ['Morges–Ingolstadt', 534],
+  p046: ['Morges–Savona', 143, 'Nichts', 'ein Imbiss'],
+  p065: ['Morges–Savona', 163],
+  p044: ['Morges–Savona', 236],
+  p066: ['Morges–Savona', 477],
+  p068: ['Neuenrade–Ingolstadt', 195],
+  p071: ['Neuenrade–Ingolstadt', 275],
+  p070: ['Neuenrade–Ingolstadt', 276],
+  p073: ['Neuenrade–Ingolstadt', 386],
+};
+const UMZUG_NEU = [
+  { name: 'Fastned Bühl', betreiber: 'Fastned', kw: 400, anzahl: 12, adresse: 'Vimbucher Str. 75, 77815 Bühl, Deutschland',
+    lat: 48.724077, lon: 8.110292, richtung: 'beide', strecke: 'Morges–Neuenrade', km: 351, notiz: 'Rewe, Penny, Rossmann, Subway, Bäckerei' },
+  { name: 'EWE Go Hirschberg', betreiber: 'EWE Go', kw: 300, anzahl: 6, adresse: 'Goldbeckstr. 3, 69493 Hirschberg an der Bergstraße, Deutschland',
+    lat: 49.506743, lon: 8.637679, richtung: 'beide', strecke: 'Morges–Neuenrade', km: 452, notiz: 'McDo, Restaurant' },
+  { name: 'Migrol Spreitenbach', betreiber: 'Migrol', kw: 320, anzahl: 4, adresse: 'Industriestrasse 160, 8957 Spreitenbach, Schweiz',
+    lat: 47.425059, lon: 8.368848, richtung: 'beide', strecke: 'Morges–Ingolstadt', km: 212, notiz: 'Migros Restaurant, Vapiano, Starbucks, Migros' },
+  { name: 'Ionity Aichstetten', betreiber: 'Ionity', kw: 350, anzahl: 12, adresse: 'Am Waizenhof 12, 88317 Aichstetten, Deutschland',
+    lat: 47.88068, lon: 10.04109, richtung: 'beide', strecke: 'Morges–Ingolstadt', km: 414, notiz: 'McDo, Subway' },
+  { name: 'EWE Go Türkheim', betreiber: 'EWE Go', kw: 300, anzahl: 4, adresse: 'Schützenstr. 2, 86842 Türkheim, Deutschland',
+    lat: 48.043443, lon: 10.622475, richtung: 'beide', strecke: 'Morges–Ingolstadt', km: 467, notiz: 'McDo, Burger King, Italiener' },
+  { name: 'Ionity Schweitenkirchen', betreiber: 'Ionity', kw: 350, anzahl: 18, adresse: 'Robert-Koch-Str. 1, 85301 Schweitenkirchen, Deutschland',
+    lat: 48.51093, lon: 11.58205, richtung: 'beide', strecke: 'Morges–Ingolstadt', km: 584, notiz: 'McDo, Subway, KFC' },
+  { name: 'Free To X Monferrato Ost (Raststätte)', betreiber: 'Free To X', kw: 300, anzahl: 4, adresse: 'A26 Area di Servizio Monferrato Est, Italien',
+    lat: 45.07487, lon: 8.50892, richtung: 'hin', strecke: 'Morges–Savona', km: 367, notiz: 'Autogrill, Chef Express' },
+  { name: 'Free To X Monferrato West (Raststätte)', betreiber: 'Free To X', kw: 300, anzahl: 4, adresse: 'A26 Area di Servizio Monferrato Ovest, Italien',
+    lat: 45.07463, lon: 8.51099, richtung: 'rueck', strecke: 'Morges–Savona', km: 367, notiz: 'Autogrill, Chef Express' },
+  { name: 'Ewiva Ovada', betreiber: 'Ewiva', kw: 300, anzahl: 18, adresse: 'bei Ovada, Italien',
+    lat: 44.626, lon: 8.65541, richtung: 'beide', strecke: 'Morges–Savona', km: 421, notiz: 'McDo, Bennet-Supermarkt' },
+  { name: 'Gofast Lavaux (Raststätte)', betreiber: 'GOFAST', kw: 400, anzahl: 11, adresse: 'A9, 1091 Bourg-en-Lavaux, Schweiz',
+    lat: 46.50538, lon: 6.70947, richtung: 'hin', strecke: 'Morges–Brig', km: 25, notiz: 'Spar, Burger King, Restaurant' },
+  { name: 'Migrol Collombey', betreiber: 'Migrol', kw: 320, anzahl: 4, adresse: '1868 Collombey, Schweiz',
+    lat: 46.26756, lon: 6.95329, richtung: 'beide', strecke: 'Morges–Brig', km: 63, notiz: 'McDo, KFC, Coop-Restaurant, Aldi' },
+  { name: 'Tesla Martigny (Relais St-Bernard)', betreiber: 'Tesla', kw: '', anzahl: 12, adresse: 'A9 Relais du Grand-St-Bernard, 1920 Martigny, Schweiz',
+    lat: 46.12782, lon: 7.05983, richtung: 'beide', strecke: 'Morges–Brig', km: 82, notiz: 'Marché, Coop, Migrolino' },
+  { name: 'Migrol Sion Champsec', betreiber: 'Migrol', kw: 200, anzahl: 4, adresse: 'Chemin du Grand-Champsec 30, 1950 Sion, Schweiz',
+    lat: 46.23155, lon: 7.38468, richtung: 'beide', strecke: 'Morges–Brig', km: 111, notiz: 'Migros, Denner' },
+  { name: 'Tesla Kleinostheim', betreiber: 'Tesla', kw: 250, anzahl: 16, adresse: 'Saaläckerstraße 2A, 63801 Kleinostheim, Deutschland',
+    lat: 49.994026, lon: 9.070627, richtung: 'beide', strecke: 'Neuenrade–Ingolstadt', km: 224, notiz: 'Rewe, McDo, dm, Bäckerei' },
+  { name: 'Tesla Wertheim', betreiber: 'Tesla', kw: 250, anzahl: 6, adresse: 'Blättleinsäcker 1, 97877 Wertheim, Deutschland',
+    lat: 49.770776, lon: 9.576252, richtung: 'beide', strecke: 'Neuenrade–Ingolstadt', km: 275, notiz: 'Burger King, Restaurant' },
+  { name: 'Tesla Geiselwind', betreiber: 'Tesla', kw: 250, anzahl: 34, adresse: 'Scheinfelder Straße 15, 96160 Geiselwind, Deutschland',
+    lat: 49.769609, lon: 10.470231, richtung: 'beide', strecke: 'Neuenrade–Ingolstadt', km: 345, notiz: 'McDo, KFC, Burger King, Gasthof' },
+];
+
+/** Legt den Tab „Stationen" einmal an. Erst unter vorläufigem Namen, damit ein Abbruch beim nächsten Mal neu beginnt. */
+function stationenUmzug_(datei) {
+  if (datei.getSheetByName(STATIONEN_BLATT)) return;
+  const sperre = LockService.getScriptLock();
+  sperre.waitLock(30000);
+  try {
+    if (datei.getSheetByName(STATIONEN_BLATT)) return;
+    const alt = datei.getSheetByName(STATIONEN_ALT);
+    if (!alt) throw new Error('Blatt „' + STATIONEN_ALT + '" fehlt');
+    const rest = datei.getSheetByName(STATIONEN_BLATT + ' im Bau');
+    if (rest) datei.deleteSheet(rest);
+    const blatt = alt.copyTo(datei).setName(STATIONEN_BLATT + ' im Bau');
+    // Von unten, damit die Zeilennummern darüber gleich bleiben.
+    stationenTabelle_(blatt).zeilen.slice().reverse().forEach(function (z) {
+      const id = String(z.wert('id')).trim();
+      if (UMZUG_RAUS.indexOf(id) >= 0) { blatt.deleteRow(z.zeile); return; }
+      if (!Object.prototype.hasOwnProperty.call(UMZUG_BLEIBT, id)) return;
+      const u = UMZUG_BLEIBT[id];
+      stationZelle_(blatt, z.zeile, 'Strecke', u[0]);
+      stationZelle_(blatt, z.zeile, 'km', u[1]);
+      if (u.length > 2 && String(z.wert('Notiz')).trim() === u[2]) stationZelle_(blatt, z.zeile, 'Notiz', u[3]);
+    });
+    UMZUG_NEU.forEach(function (n) {
+      const tabelle = stationenTabelle_(blatt);
+      // Inzwischen selbst angelegt: nicht doppelt.
+      const schon = tabelle.zeilen.some(function (z) {
+        const a = stationZahl_(z.wert('Lat')), o = stationZahl_(z.wert('Lon'));
+        return a !== null && o !== null && haversineM_(a, o, n.lat, n.lon) <= STATION_DOPPELT_M;
+      });
+      if (schon) return;
+      // Nummern hinter allen alten, auch den hier weggelassenen.
+      const nummern = stationenTabelle_(alt).zeilen.concat(tabelle.zeilen);
+      const werte = {
+        id: stationNeueId_(datei, { zeilen: nummern }), Name: n.name, Betreiber: n.betreiber, kW: n.kw, Anzahl: n.anzahl,
+        Adresse: n.adresse, Lat: n.lat, Lon: n.lon, Richtung: n.richtung, Notiz: n.notiz, Strecke: n.strecke, km: n.km,
+        'Maps-Link': 'https://www.google.com/maps/search/?api=1&query=' + n.lat.toFixed(6) + '%2C' + n.lon.toFixed(6),
+        'ab 100 kW': 'ja',
+      };
+      blatt.appendRow(tabelle.kopf.map(function (k) { return werte[k] === undefined ? '' : werte[k]; }));
+      const zeile = blatt.getLastRow();
+      Object.keys(werte).forEach(function (k) { if (tabelle.kopf.indexOf(k) < 0) stationZelle_(blatt, zeile, k, werte[k]); });
+    });
+    ['Straße', 'Status'].forEach(function (name) {
+      const k = stationenTabelle_(blatt).kopf.indexOf(name);
+      if (k >= 0) blatt.deleteColumn(k + 1);
+    });
+    const kopf = stationenTabelle_(blatt).kopf;
+    if (blatt.getLastRow() > 2) {
+      blatt.getRange(2, 1, blatt.getLastRow() - 1, kopf.length).sort([
+        { column: kopf.indexOf('Strecke') + 1, ascending: true }, { column: kopf.indexOf('km') + 1, ascending: true }]);
+    }
+    blatt.setName(STATIONEN_BLATT);
+    // Vorne ist er beim Öffnen gleich zu sehen; klappt das nicht, schadet es nicht.
+    try { datei.setActiveSheet(blatt); datei.moveActiveSheet(1); } catch (e) { Logger.log('Tab nicht verschoben'); }
+    SpreadsheetApp.flush();
+  } finally { sperre.releaseLock(); }
+}
+
 function stationenAktion_(aktion, anfrage) {
   const datei = SpreadsheetApp.openById(STATIONEN_SHEET_ID);
+  stationenUmzug_(datei);
   const blatt = datei.getSheetByName(STATIONEN_BLATT);
   if (!blatt) throw new Error('Blatt „' + STATIONEN_BLATT + '" fehlt');
   const id = String(anfrage.id || '');
   const werte = anfrage.werte || {};
   let neueId;
-  if (aktion === 'stationen') { stationenPruefungEintragen_(blatt); stationenErgaenzen_(datei, blatt); }
+  if (aktion === 'stationen') stationenErgaenzen_(datei, blatt);
   else if (aktion === 'stationNeu') {
     const e = stationNeu_(datei, blatt, werte, !!anfrage.trotzdem);
     if (e.nahe) return { ok: false, version: VERSION, fehler: 'Schon in der Liste: ' + e.nahe.name, nahe: e.nahe };
@@ -780,132 +925,6 @@ function stationLoeschen_(datei, blatt, id) {
   });
   archiv.appendRow(kopf.map(function (k) { return k === 'gelöscht am' ? new Date() : z.wert(k); }));
   blatt.deleteRow(z.zeile);
-}
-
-/**
- * Prüfung aller Stationen am 29.12.2026: Ladesäulenregister der Bundesnetzagentur (Stand 08.12.2026), BFE
- * (ich-tanke-strom.ch), TomTom und die Tesla-Standortseiten. Je Spalte [bisher, geprüft]. Geschrieben wird nur, wenn in der
- * Zelle noch der bisherige Wert steht oder sie leer ist; Leistungen nur, wenn noch keine eingetragen sind.
- */
-const STATIONEN_PRUEFUNG_STAND = '2026-12-29';
-const STATIONEN_PRUEFUNG = {
-  p001: { leistungen: [50] },
-  p002: { leistungen: [50] },
-  p004: { leistungen: [100] },
-  p005: { leistungen: [100] },
-  p006: { leistungen: [100], kW: [150, 400] },
-  p007: { leistungen: [100], kW: [180, 400] },
-  p008: { leistungen: [100] },
-  p009: { leistungen: [100] },
-  p010: { leistungen: [100] },
-  p011: { leistungen: [50, 75, 100], kW: ['', 150], Adresse: ['HX74+58 Appenweier, Deutschland', 'Raststätte Renchtal West, 77767 Appenweier, Deutschland'] },
-  p012: { leistungen: [50, 75, 100], kW: ['', 150], Anzahl: [2, 3] },
-  p013: { leistungen: [100], kW: [150, 300] },
-  p014: { leistungen: [100] },
-  p015: { leistungen: [100] },
-  p016: { leistungen: [50, 100], kW: ['', 300] },
-  p017: { leistungen: [100], kW: [150, 300] },
-  p018: { leistungen: [100] },
-  p019: { leistungen: [100], kW: [150, 300], Anzahl: [4, 6] },
-  p022: { leistungen: [100] },
-  p023: { leistungen: [50, 100], Adresse: ['JHV2+5W, 64653 Lorsch, Deutschland', 'Raststätte Lorsch West, 64653 Lorsch, Deutschland'] },
-  p024: { leistungen: [100] },
-  p025: { leistungen: [75] },
-  p026: { leistungen: [100], Anzahl: [4, 6] },
-  p027: { leistungen: [100], kW: [150, 400], Anzahl: [7, 10] },
-  p028: { leistungen: [100], kW: [200, 400] },
-  p029: { leistungen: [50, 100], kW: ['', 150] },
-  p030: { leistungen: [100], kW: [150, 300] },
-  p031: { leistungen: [50, 100], kW: ['', 300], Anzahl: ['', 3], Adresse: ['J9C7+48 Ehringshausen, Deutschland', 'Raststätte Katzenfurt Süd, 35630 Ehringshausen, Deutschland'] },
-  p033: { leistungen: [50, 100], kW: ['', 300], Anzahl: ['', 3] },
-  p036: { leistungen: [50, 75, 100], kW: ['', 150], Anzahl: ['', 3] },
-  p037: { leistungen: [50, 75, 100], kW: ['', 150], Anzahl: ['', 3], Adresse: ['8H8G+R9 Hockenheim, Deutschland', 'Raststätte Am Hockenheimring Ost, 68766 Hockenheim, Deutschland'] },
-  p038: { leistungen: [50, 100], kW: ['', 300], Anzahl: ['', 3] },
-  p039: { leistungen: [50, 75, 100] },
-  p040: { leistungen: [50, 75, 100], kW: ['', 150], Anzahl: ['', 3] },
-  p041: { leistungen: [50, 75, 100], kW: ['', 150], Anzahl: ['', 2] },
-  p042: { leistungen: [50, 75, 100] },
-  p043: { leistungen: [50, 100], kW: ['', 300], Anzahl: ['', 3], Adresse: ['M7QW+98 Herborn, Deutschland', 'Raststätte Dollenberg Ost, 35745 Herborn, Deutschland'] },
-  p044: { leistungen: [100] },
-  p045: { leistungen: [100], kW: ['', 250], Anzahl: ['', 12] },
-  p046: { leistungen: [100], kW: ['', 125], Anzahl: ['', 8] },
-  p047: { leistungen: [100], kW: ['', 250], Anzahl: ['', 12] },
-  p048: { leistungen: [100] },
-  p049: { leistungen: [100] },
-  p050: { leistungen: [100] },
-  p051: { leistungen: [100] },
-  p052: { leistungen: [100] },
-  p053: { leistungen: [100], kW: [150, 300] },
-  p054: { leistungen: [100], kW: [300, 320] },
-  p055: { leistungen: [100] },
-  p056: { leistungen: [100], kW: [200, 400] },
-  p058: { leistungen: [100] },
-  p059: { leistungen: [100] },
-  p060: { leistungen: [100] },
-  p061: { leistungen: [100] },
-  p062: { leistungen: [100] },
-  p063: { leistungen: [100] },
-  p064: { leistungen: [100] },
-  p065: { leistungen: [100] },
-  p066: { leistungen: [100] },
-  p067: { leistungen: [50], Anzahl: [7, 8] },
-  p068: { leistungen: [100] },
-  p069: { leistungen: [100], kW: [150, 300], Anzahl: [3, 4] },
-  p070: { leistungen: [100], kW: [75, 150] },
-  p071: { leistungen: [75] },
-  p072: { leistungen: [100], kW: [150, 300] },
-  p073: { leistungen: [100], Anzahl: [18, 20] },
-  p074: { leistungen: [100], kW: [150, 300] },
-  p075: { leistungen: [100] },
-  p076: { leistungen: [100] },
-  p077: { leistungen: [100] },
-  p078: { leistungen: [100] },
-  p079: { leistungen: [100] },
-  p080: { leistungen: [100] },
-  p081: { leistungen: [100] },
-  p082: { leistungen: [100] },
-  p083: { leistungen: [100] },
-  p084: { leistungen: [100] },
-  p085: { leistungen: [100] },
-  p086: { leistungen: [100] },
-  p087: { leistungen: [100] },
-  p088: { leistungen: [100] },
-  p089: { leistungen: [100] },
-  p090: { leistungen: [100] },
-  p091: { leistungen: [75] },
-  p092: { leistungen: [50, 100] },
-  p093: { leistungen: [100] },
-};
-
-/** Trägt die geprüften Angaben genau einmal ein. */
-function stationenPruefungEintragen_(blatt) {
-  const eig = PropertiesService.getScriptProperties();
-  if (eig.getProperty('STATIONEN_PRUEFUNG') === STATIONEN_PRUEFUNG_STAND) return;
-  const namen = STATIONEN_LEISTUNGEN.map(function (p) { return p[0]; });
-  // Fehlende Spalten einmal rechts anlegen, danach nur noch schreiben.
-  const kopf = stationenTabelle_(blatt).kopf;
-  namen.forEach(function (n) {
-    if (kopf.indexOf(n) >= 0) return;
-    kopf.push(n);
-    if (blatt.getMaxColumns() < kopf.length) blatt.insertColumnsAfter(kopf.length - 1, 1);
-    blatt.getRange(1, kopf.length).setValue(n);
-  });
-  stationenTabelle_(blatt).zeilen.forEach(function (z) {
-    const id = String(z.wert('id')).trim();
-    if (!Object.prototype.hasOwnProperty.call(STATIONEN_PRUEFUNG, id)) return;
-    const p = STATIONEN_PRUEFUNG[id];
-    const setze = function (spalte, wert) { blatt.getRange(z.zeile, kopf.indexOf(spalte) + 1).setValue(wert); };
-    ['kW', 'Anzahl', 'Adresse'].forEach(function (s) {
-      if (!p[s] || kopf.indexOf(s) < 0) return;
-      const jetzt = String(z.wert(s)).trim();
-      if (jetzt === '' || jetzt === String(p[s][0])) setze(s, p[s][1]);
-    });
-    if (!namen.some(function (n) { return stationJa_(z.wert(n)); })) {
-      STATIONEN_LEISTUNGEN.forEach(function (l) { if (p.leistungen.indexOf(l[1]) >= 0) setze(l[0], 'ja'); });
-    }
-  });
-  SpreadsheetApp.flush();
-  eig.setProperty('STATIONEN_PRUEFUNG', STATIONEN_PRUEFUNG_STAND);
 }
 
 /** Zeilen, in denen am PC nur Maps-Link (und Notiz) steht: id, Position, Name, Adresse und Betreiber ergänzen. */
