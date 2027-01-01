@@ -15,4 +15,4 @@ sleep 0.5
 am force-stop com.cupra.mycupra </dev/null >/dev/null 2>&1
 GES=$(( ($(ms) - $(cat $L/t0)) / 100 ))
 log "Fertig nach $((GES/10)),$((GES%10)) s, myCupra beendet"
-melde "Ziel ans Auto gesendet ($((GES/10)),$((GES%10)) s)."
+# Erfolg ohne Benachrichtigung (v10.7, Christof); Dauer steht im Protokoll, Fehler werden weiter gemeldet

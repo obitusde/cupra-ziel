@@ -1,6 +1,6 @@
 # MacroDroid-Makro „Cupra" – Ziel automatisch ans Auto senden
 
-Stand 26.12.2026 · Makro **v10.6** (`Cupra-v10.6.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
+Stand 1.1.2027 · Makro **v10.7** (`Cupra-v10.7.macro`, braucht **Shizuku** wie die Stempel-Makros) · für **Pixel 8** (1080 × 2400), myCupra 2.15, Anzeige- und Schriftgröße Standard
 
 Cupra-Ziel (und die Ladeplanung) rufen den Webhook `https://trigger.macrodroid.com/<Geräte-ID>/cupra?ziel=<Text>` auf.
 Das Makro macht dann das, was man sonst von Hand tut:
@@ -36,7 +36,7 @@ Das Makro macht dann das, was man sonst von Hand tut:
    ```
    adb shell pm grant com.arlosoft.macrodroid android.permission.WRITE_SECURE_SETTINGS
    ```
-3. `Cupra-v10.6.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
+3. `Cupra-v10.7.macro` aufs Handy laden → MacroDroid → ⋮ → **Import**. Ältere Fassungen ausschalten (alle hören auf `cupra`).
 4. Im Makro beim Auslöser „Webhook (URL)" die Adresse kopieren und in **Cupra-Ziel → Einstellungen → MacroDroid-Webhook** eintragen.
    Die Adresse enthält die Geräte-ID → **nie ins Repo, nicht teilen.**
 5. Test: Cupra-Ziel → Favorit antippen. Handy muss entsperrt sein, Bildschirm an, hochkant.
@@ -148,3 +148,7 @@ Das Makro macht dann das, was man sonst von Hand tut:
 - 25.12. 12:02 ✅ v10.5 (18,6 s). ❌ 26.12. 14:31 („P5 Wiesbaden Hauptbahnhof, Salzbachstraße, …"): Liste nicht erkannt; Christof tippte während des Wartens den (einzigen) Treffer und „Senden" selbst. Das Fehlerbild kam erst nach dem Senden und zeigt die Liste nicht → Ursache nicht belegt (Vermutung: niedriger Eintrag, unterster Prüfpunkt auf der Karte).
 - `liste_da` = Listenhintergrund (21,22,23) bei x=1000, y=420 und 450 (direkt unter dem Suchfeld). An allen echten Bildern geprüft: 1 Treffer, 2 Treffer, lange Listen = ja; Karte, leere Suche mit Tastatur, Weltkarte, fremde App, Hinweis, Detailblatt = nein. Sehr langer Suchtext (3 Zeilen im Feld) ungeprüft.
 - Ist nach 4 s keine Liste erkannt: sofort Bild + Farbwerte, dann noch 8 s warten. Normale Läufe (~1,5 s) unverändert.
+
+## v10.7 (1.1.2027): keine Erfolgsmeldung mehr
+
+- Christof: v10.6 „geht jetzt". Die Benachrichtigung „Ziel ans Auto gesendet (x s)" entfällt; Fehler werden weiter per Benachrichtigung gemeldet, die Dauer steht in `log.txt`. Ablauf sonst unverändert.
