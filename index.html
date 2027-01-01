@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   Cupra-Ziel — PWA
-  Version 0.5.2 (10.12.2026)
+  Version 0.6.0 (26.12.2026)
 
   Google Maps → Teilen → Cupra-Ziel. Die App schickt den geteilten Text an das Apps Script
   (Web-Dienst), bekommt Adresse und Koordinaten zurück und bietet „Ans Auto senden" (über MacroDroid)
@@ -39,6 +39,8 @@
     0.5.1  Warnung sagt, was zu tun ist (Christof 10.12.2026): Position nicht sicher → in Google Maps einen anderen
            Punkt wählen (Geschäft/Haus in der Nähe oder lange auf die Karte tippen) und neu teilen
     0.5.2  Hinweis „Position von der Orts-Seite" entfernt (Script v0.6.0 liest den Standort aus der Orts-Kennung)
+    0.6.0  „Ans Auto senden" gibt das Ziel zusätzlich an Christofs App „Fahrtenbuch" auf dem Handy weiter (26.12.2026:
+           Reichweite bis zum nächsten Ziel); ohne die App passiert nichts
 -->
 <html lang="de">
 <head>
@@ -46,7 +48,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cupra-Ziel</title>
 <meta name="theme-color" content="#161616">
-<link rel="manifest" href="manifest.json?v=0.5.2">
+<link rel="manifest" href="manifest.json?v=0.6.0">
 <link rel="icon" href="icon-192.png">
 <style>
   :root {
@@ -194,7 +196,7 @@
 
 <script>
 'use strict';
-const APP_VERSION = '0.5.2';
+const APP_VERSION = '0.6.0';
 const PAKET = 'com.cupra.mycupra';
 
 // myCupra nimmt cupra:/<route> an (DeepLinkManager, APK 2.15.0), z. B. cupra://map → Route /map.
@@ -284,12 +286,26 @@ async function kopiereUndOeffne(text) {
  * Rückfall: alter lokaler Webhook direkt (no-cors). Ohne beides oder ohne Netz: kopieren und myCupra öffnen.
  */
 let letzterVersand = { text: '', zeit: 0 };
-async function sendeAnsAuto(text) {
+
+/**
+ * Link für die App „Fahrtenbuch" (zeigt Reichweite und Belegung bis zum nächsten Ziel). Bewusst ohne Paket und ohne
+ * Rückfall-Adresse: Fehlt die App, bleibt alles, wie es ist, und es öffnet sich kein Play Store.
+ */
+function fahrtenbuchUrl(text, ort) {
+  const o = ort || {}, name = o.name && !text.startsWith(o.name) ? o.name + ', ' + text : text;
+  const hat = o.lat !== null && o.lat !== undefined && o.lat !== '' && o.lon !== null && o.lon !== undefined && o.lon !== '';
+  return 'intent://ziel?name=' + encodeURIComponent(name) +
+    (hat ? '&lat=' + encodeURIComponent(o.lat) + '&lon=' + encodeURIComponent(o.lon) : '') + '#Intent;scheme=fahrtenbuch;end';
+}
+
+async function sendeAnsAuto(text, ort) {
   const art = senderart();
   if (!art) return kopiereUndOeffne(text);
   if (letzterVersand.text === text && Date.now() - letzterVersand.zeit < SENDEN_SPERRE_MS) { melde('Wird schon gesendet …'); return; }
   letzterVersand = { text: text, zeit: Date.now() };
   melde('Wird ans Auto gesendet …', 6000);
+  // Sofort beim Tippen: später würde es dem Makro in myCupra dazwischenkommen.
+  if (/Android/.test(navigator.userAgent)) window.location.href = fahrtenbuchUrl(text, ort);
   try {
     if (art === 'script') await favAnfrage({ aktion: 'senden', ziel: text });
     else await fetch(webhook() + '?ziel=' + encodeURIComponent(text), { mode: 'no-cors', cache: 'no-store' });
@@ -454,7 +470,7 @@ function zeigeVerlauf() {
     const zeile = el('div', 'favzeile');
     const k = el('button', 'fav');
     k.append(el('b', '', v.name || v.text), el('span', '', (v.name ? v.text + ' · ' : '') + zeitText(v.zeit)));
-    k.onclick = () => sendeAnsAuto(v.text);
+    k.onclick = () => sendeAnsAuto(v.text, v);
     const stern = el('button', 'klein', '☆');
     stern.title = 'Als Favorit speichern';
     stern.onclick = () => oeffneFavForm({ name: v.name, adresse: v.text, lat: v.lat, lon: v.lon });
@@ -481,7 +497,7 @@ function zeigeFavoriten() {
     const zeile = el('div', 'favzeile');
     const k = el('button', 'fav');
     k.append(el('b', '', f.name), el('span', '', f.adresse));
-    k.onclick = () => bearbeiten ? oeffneFavForm(f) : sendeAnsAuto(f.adresse);
+    k.onclick = () => bearbeiten ? oeffneFavForm(f) : sendeAnsAuto(f.adresse, f);
     zeile.append(k);
     if (bearbeiten) {
       const hoch = el('button', 'klein', '↑'); hoch.disabled = i === 0; hoch.title = 'Nach oben';
@@ -605,7 +621,7 @@ function baueMethoden() {
 }
 
 // ---------- Knöpfe ----------
-$('knopfSenden').onclick = () => sendeAnsAuto(hauptText);
+$('knopfSenden').onclick = () => sendeAnsAuto(hauptText, letztesErgebnis && { name: hauptName, lat: letztesErgebnis.j.lat, lon: letztesErgebnis.j.lon });
 $('knopfOeffnen').onclick = () => kopiereUndOeffne(hauptText);
 $('knopfKopieren').onclick = async () => { if (await kopiere(hauptText)) melde('Kopiert'); };
 $('knopfFavorit').onclick = () => oeffneFavForm({ name: hauptName, adresse: hauptText,
@@ -667,7 +683,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js?v=1.1.
   ladeFavoriten();
 })();
 
-window.cupraZiel = { zeilenAusTeilen, verarbeite, sendeAnsAuto, bereinigeWebhook, WEBHOOK_MUSTER, METHODEN, SEITEN, myCupraUrl, APP_VERSION, get favoriten() { return favoriten; } };
+window.cupraZiel = { zeilenAusTeilen, verarbeite, sendeAnsAuto, fahrtenbuchUrl, bereinigeWebhook, WEBHOOK_MUSTER, METHODEN, SEITEN, myCupraUrl, APP_VERSION, get favoriten() { return favoriten; } };
 </script>
 </body>
 </html>

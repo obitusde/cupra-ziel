@@ -1,9 +1,10 @@
-# PWA-Test mit Playwright (Python) und nachgebautem Apps-Script-Dienst. Version 0.5.0 (4.11.2026)
+# PWA-Test mit Playwright (Python) und nachgebautem Apps-Script-Dienst. Version 0.6.0 (26.12.2026)
 # 0.2.0: Name mitkopieren, Methode K, Version im Kopf, Service Worker
 # 0.3.0: Favoriten (POST liste/speichern/loeschen/pruefen), Verlauf, Schnellzugriff ?oeffne=, Rückkehr ?zurueck=
 # 0.4.0: „Ans Auto senden" über den MacroDroid-Webhook (nachgebaut), Doppeltipp-Sperre, kein Netz → kopieren;
 #        Schnellzugriff nur noch Karte
 # 0.5.0: Webhook liegt im Apps Script (webhookSetzen/senden, Flag aus pruefen/liste), lokaler Eintrag wird übernommen
+# 0.6.0: Ziel geht beim Senden auch an die App „Fahrtenbuch" (nur Android)
 # Aufruf: python3 tests/pwa-test.py . <ordner-fuer-screenshots>
 import json, sys, threading, http.server, functools
 from urllib.parse import quote, urlparse, parse_qs
@@ -150,6 +151,20 @@ with sync_playwright() as p:
     print("Fehlerfall:", pg2.inner_text("#status"))
     m = json.load(open(root + "/manifest.json"))
     print("Manifest:", m["id"], "| Shortcuts:", [s["short_name"] for s in m["shortcuts"]])
+    # 9. Auf Android geht das Ziel beim Senden zusätzlich an die App „Fahrtenbuch"
+    script_webhook['url'] = "https://trigger.macrodroid.com/abc-123/cupra"
+    ctx3 = b.new_context(viewport={"width": 390, "height": 844}, user_agent="Mozilla/5.0 (Linux; Android 17; Pixel 8) Chrome/150 Mobile")
+    ctx3.route("https://dienst.test/**", dienst)
+    pg3 = ctx3.new_page(); pg3.on("pageerror", lambda e: logs.append("PAGEERROR " + str(e)))
+    fb = []
+    pg3.on("request", lambda r: fb.append(r.url) if r.url.startswith("intent:") else None)
+    ctx3.route("intent://**", lambda r: (fb.append(r.request.url), r.abort()))
+    pg3.goto("http://127.0.0.1:8765/" + D); pg3.click("#einstellungen summary"); pg3.fill("#schluessel", SCHLUESSEL)
+    pg3.click("#schluesselSpeichern"); pg3.wait_for_timeout(500)
+    pg3.goto("http://127.0.0.1:8765/" + D + "&text=" + quote(text)); pg3.wait_for_selector("#ergebnis:not([hidden])", timeout=5000)
+    vorher = len(webhooks); pg3.click("#knopfSenden"); pg3.wait_for_timeout(700)
+    print("Fahrtenbuch bekommt:", fb[-1] if fb else "-", "| Webhook trotzdem:", len(webhooks) - vorher == 1)
+    print("Link ohne Position:", pg3.evaluate("window.cupraZiel.fahrtenbuchUrl('Hauptstr. 1, 1000 Lausanne', {name: 'Büro', lat: null, lon: null})"))
     print("Fehler im Browser:", logs)
     b.close()
 srv.shutdown()

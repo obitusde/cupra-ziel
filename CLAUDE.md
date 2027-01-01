@@ -1,6 +1,6 @@
 # Cupra-Ziel — Projektstand für Claude
 
-**Stand 1.1.2027** · App (`index.html`) v0.5.2 · MacroDroid-Makro (`macrodroid/Cupra-v10.7.macro`) v10.7 · Apps Script (`apps-script/Code.js`) v0.6.0 · Action (`.github/workflows/apps-script.yml`) v1.0.1 · Service Worker (`sw.js`) v1.1.0
+**Stand 1.1.2027** · App (`index.html`) v0.6.0 · MacroDroid-Makro (`macrodroid/Cupra-v10.7.macro`) v10.7 · Apps Script (`apps-script/Code.js`) v0.9.0 · Action (`.github/workflows/apps-script.yml`) v1.0.1 · Service Worker (`sw.js`) v1.1.0
 
 ## 1. Nutzer und Arbeitsweise (unbedingt beachten)
 
@@ -47,7 +47,21 @@ Google Maps (Teilen) ──text/url──► PWA (GitHub Pages, index.html, shar
 - Link auflösen ohne Schlüssel (nur Kartendaten). **Favoriten nur mit Schlüssel** (Adressen der Familie; Repo und Web-App-URL sind öffentlich): `doPost` mit Text-Körper `{aktion: pruefen|liste|speichern|loeschen, schluessel, fav?, id?}` (POST ohne Content-Type → keine CORS-Vorabprüfung; Schlüssel nie in der URL). Script Properties `SCHLUESSEL`, `FAVORITEN_SHEET_ID`, angelegt von **`einrichten()`** (im Editor ausführen, Log zeigt Schlüssel + Sheet-URL). Sheet „Cupra-Ziel Favoriten", Blatt `Favoriten`: `id | Name | Adresse | Lat | Lon | Reihenfolge | Angelegt`; „Adresse" = Text für die myCupra-Suche. Christof darf Zeilen von Hand anlegen (id leer → `z<Zeile>`), Reihenfolge leer = hinten. Schreiben mit `LockService`, Formel-Zeichen entschärft (`alsText_`).
 - App-Speicher (`localStorage`): `cupra-ziel.schluessel`, `.favoriten` (Zwischenspeicher der Liste, sofort sichtbar), `.verlauf` (10 Einträge, nur auf dem Handy), `.mitName`, `.methode2`, `.webhookImScript` (Flag: Script hat Webhook), `.webhook` (alter lokaler MacroDroid-Webhook, nur Rückfall, geprüft gegen `WEBHOOK_MUSTER`).
 - **Schnellzugriff** (Manifest `shortcuts`, lange aufs Icon drücken): seit v0.3.0 nur noch `./?oeffne=map` → großer Knopf + ein direkter Versuch. `/map/evroute`, `/destsync`, `/tourimport`, `/home` öffneten bei Christof (19.10.2026) nur die Startseite von myCupra → samt Testknöpfen entfernt (4 ja). Chrome übernimmt geänderte Shortcuts erst mit dem WebAPK-Update (bis ~1 Tag). Rückkehr bei Fehlschlag `?zurueck=M-<Methode>` bzw. `S-<pfad>`. Methoden nur noch K (Karte, Standard) und B (oauth-callback, Rückfall).
+- **Fahrtenbuch** (Android-App, privates Repo, seit v0.6.0, Christof 26.12.2026): „Ans Auto senden" öffnet beim Tippen zusätzlich `intent://ziel?name=…&lat=…&lon=…#Intent;scheme=fahrtenbuch;end` (`fahrtenbuchUrl`). Die App übernimmt das Ziel ohne Oberfläche und schließt sich sofort. Ohne Paket und ohne Rückfall-Adresse, damit ohne die App nichts passiert. Muss **vor** dem Webhook laufen, sonst stört es das Makro in myCupra.
 - **Ladeplanung** (gleicher Ursprung `obitusde.github.io`) liest denselben Webhook-Eintrag und hat seit App v0.33.0 „Ans Auto senden" in den Stationsdetails.
+
+- **Lader je Leistung (Script v0.9.0, 30.12.2026):** Spalte „Lader je kW“ („8×400, 2×50“), beim ersten Stationsaufruf einmalig gefüllt
+  (`STATIONEN_LADER`), danach nur noch von Christof oder Bornfahrt geändert; Feld `lader`.
+- **Neue Stationsliste (Script v0.8.0, 30.12.2026):** Beim ersten Stationsaufruf entsteht im Sheet „Ladestationen“ der Tab
+  `Stationen` (Kopie von `Ladepunkte` mit Christofs Auswahl, Spalten `Strecke` und `km`); ab dann arbeitet Bornfahrt nur dort.
+  `Ladepunkte` bleibt als Sicherung und gehört weiter der Ladeplanung-Webseite. Zurück: Tab `Stationen` löschen reicht nicht
+  (er würde neu angelegt), sondern `STATIONEN_BLATT` wieder auf `Ladepunkte` setzen und den Umzug entfernen.
+- **Ladestationen für Bornfahrt (Script v0.7.0, 29.12.2026):** `stationen`, `stationNeu`, `stationAendern`,
+  `stationLoeschen` arbeiten mit dem Schlüssel direkt im Sheet „Ladestationen“ (seit v0.8.0 Blatt `Stationen`, nach Spaltennamen, nur
+  einzelne Zellen; Gelöschtes nach „Gelöscht“). `stationen` ergänzt am PC angelegte Zeilen, die nur einen Maps-Link haben.
+  Neue Spalte „Ausgeblendet“ entsteht erst beim ersten Ausblenden. Tests: `tests/test-stationen.js`.
+- **Christof 29.12.2026:** Die Webseite Cupra-Ziel soll weg, sobald alles in Bornfahrt läuft; **das Script bleibt** (Bornfahrt
+  braucht es). Abschalten erst auf sein Wort.
 
 ## 4. Zugänge
 
